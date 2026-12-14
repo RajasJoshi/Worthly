@@ -6,7 +6,7 @@
 library;
 
 const appName = 'Worthly';
-const appVersion = '1.0.0';
+const appVersion = '1.0.1';
 
 /// Where the source code lives.
 const sourceCodeUrl = 'https://github.com/RajasJoshi/worthly';
