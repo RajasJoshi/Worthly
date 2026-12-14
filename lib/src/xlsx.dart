@@ -187,7 +187,7 @@ String _row(int r, List<Object?> cells, {bool header = false}) {
         b.write('<c r="$ref" s="$_dateStyle"><v>$days</v></c>');
       case final double v:
         final style = i == last ? ' s="$_centsStyle"' : '';
-        b.write('<c r="$ref"$style><v>${_number(v)}</v></c>');
+        b.write('<c r="$ref"$style><v>${plainNumber(v)}</v></c>');
       default:
         break; // an empty cell
     }
@@ -205,13 +205,6 @@ String _columnName(int index) {
     n = (n - 1) ~/ 26;
   }
   return s;
-}
-
-/// Shortest exact form, never in exponent notation.
-String _number(double v) {
-  if (v == v.roundToDouble() && v.abs() < 1e15) return v.toStringAsFixed(0);
-  final s = v.toString();
-  return s.contains('e') ? v.toStringAsFixed(10) : s;
 }
 
 /// Escapes XML and drops characters XML can't hold.

@@ -49,3 +49,29 @@ ExportTable exportTable(AppData data) {
     ],
   );
 }
+
+/// Writes [v] with every digit Dart keeps for it, never in exponent
+/// notation, so that a spreadsheet and Worthly's own import read back the
+/// same number. 1e-7 is written as 0.0000001.
+String plainNumber(double v) {
+  if (!v.isFinite) return '';
+  if (v == v.roundToDouble() && v.abs() < 1e21) return v.toStringAsFixed(0);
+  final s = v.toString();
+  final e = s.indexOf('e');
+  if (e < 0) return s;
+  final negative = s.startsWith('-');
+  final mantissa = s.substring(negative ? 1 : 0, e);
+  final exponent = int.parse(s.substring(e + 1));
+  final dot = mantissa.indexOf('.');
+  final digits = mantissa.replaceAll('.', '');
+  final point = (dot < 0 ? mantissa.length : dot) + exponent;
+  final String plain;
+  if (point <= 0) {
+    plain = '0.${'0' * -point}$digits';
+  } else if (point >= digits.length) {
+    plain = digits + '0' * (point - digits.length);
+  } else {
+    plain = '${digits.substring(0, point)}.${digits.substring(point)}';
+  }
+  return negative ? '-$plain' : plain;
+}

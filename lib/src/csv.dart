@@ -9,7 +9,6 @@ import 'dart:typed_data';
 
 import 'export.dart';
 import 'model.dart';
-import 'money.dart';
 
 String _cell(String s) {
   if (s.contains(RegExp(r'[",\r\n]')) || s.startsWith(RegExp(r'[=+\-@]'))) {
@@ -33,7 +32,7 @@ Uint8List csvBytes(AppData data) {
             final DateTime d => formatIsoDate(d),
             // The value in the home currency, in cents.
             final double v when i == last => v.toStringAsFixed(2),
-            final double v => formatPlain(v),
+            final double v => plainNumber(v),
             final String s => _cell(s),
             _ => '',
           },

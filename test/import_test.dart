@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:archive/archive.dart';
 import 'package:worthly/src/csv.dart';
+import 'package:worthly/src/export.dart';
 import 'package:worthly/src/import.dart';
 import 'package:worthly/src/model.dart';
 import 'package:worthly/src/xlsx.dart';
@@ -222,6 +223,13 @@ void main() {
           kind: AccountKind.fromId('uk-ss-isa')!,
         ),
       ], rates: const Rates(base: 'USD')),
+      // Amounts with more digits than six decimals or a plain double
+      // shows.
+      entry(DateTime(2026, 12, 2), const [
+        Item(name: 'Dust', currency: 'USD', value: 1.2345678912e-8),
+        Item(name: 'Odd cents', currency: 'EUR', value: 0.123456789),
+        Item(name: 'Huge', currency: 'JPY', value: 1.5e21),
+      ]),
     ],
   );
 
@@ -232,7 +240,7 @@ void main() {
     test('$name imports back with the same items and dates', () {
       final data = exportSample();
       final t = readTable(name, bytes(data));
-      expect(t.rows.length, 4);
+      expect(t.rows.length, 7);
       final m = guessMapping(
         t.headers,
         homeCurrency: 'USD',
@@ -246,10 +254,8 @@ void main() {
       expect(
         [for (final r in rows) r.date],
         [
-          DateTime(2026, 1, 1),
-          DateTime(2026, 1, 1),
-          DateTime(2026, 1, 1),
-          DateTime(2026, 12, 1),
+          for (final e in data.entries)
+            for (final _ in e.items) e.date,
         ],
       );
       expect(
@@ -280,6 +286,23 @@ void main() {
     expect(rows[3][3], 'Fixed deposit (India)');
     // No rate: the value in USD is left empty.
     expect(rows[4].length, 7);
+    // Every digit, and never exponent notation.
+    expect(rows[5][5], '0.000000012345678912');
+    expect(rows[6][5], '0.123456789');
+    expect(rows[7][5], '1500000000000000000000');
+  });
+
+  test('plainNumber never uses exponent notation', () {
+    expect(plainNumber(0), '0');
+    expect(plainNumber(12), '12');
+    expect(plainNumber(-0.5), '-0.5');
+    expect(plainNumber(1e-7), '0.0000001');
+    expect(plainNumber(-2.5e-9), '-0.0000000025');
+    expect(plainNumber(1.5e21), '1500000000000000000000');
+    expect(plainNumber(1.25e22), '12500000000000000000000');
+    for (final v in [1e-7, 1.2345678912e-8, 0.1 + 0.2, 123456.789012345]) {
+      expect(double.parse(plainNumber(v)), v);
+    }
   });
 
   test('import reads types from common words', () {
