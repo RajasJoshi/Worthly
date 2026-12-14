@@ -38,7 +38,7 @@ AppData sample() => AppData(
       const [
         Item(name: 'Cash', currency: 'USD', value: 1100),
         Item(name: 'Savings', currency: 'EUR', value: 1000),
-        Item(name: 'Card', currency: 'USD', value: 200, owed: true),
+        Item(name: 'Card', currency: 'USD', value: 200, type: AssetClass.card),
       ],
       rates: usdBase(eur: 1.10),
       id: 'b',
@@ -138,6 +138,78 @@ void main() {
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
     expect(find.text('Home currency'), findsWidgets);
+  });
+
+  testWidgets('breakdown shows totals by type', (tester) async {
+    await pumpApp(tester, data: sample());
+    await tester.tap(find.text('Breakdown').first);
+    await tester.pumpAndSettle();
+    expect(find.text('By type'), findsOneWidget);
+    // Cash and Savings are both "Other assets" from before types existed.
+    expect(find.text('Other assets'), findsOneWidget);
+    expect(find.text('100% of what you own · 2 items'), findsOneWidget);
+    expect(find.text('Credit cards'), findsOneWidget);
+    expect(find.text('100% of what you owe · 1 item'), findsOneWidget);
+  });
+
+  testWidgets('picking a debt type on desktop subtracts the item', (
+    tester,
+  ) async {
+    final state = await pumpApp(tester, data: sample());
+    await tester.tap(find.text('Edit').first);
+    await tester.pumpAndSettle();
+    // The rows are Cash, Savings and Card; change Cash to a loan.
+    await tester.tap(find.text('Other assets').first);
+    await tester.pumpAndSettle();
+    expect(find.text('You owe'), findsWidgets);
+    await tester.tap(find.text('Loans').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    final cash = state.entries.last.items.firstWhere((i) => i.name == 'Cash');
+    expect(cash.type, AssetClass.loan);
+    expect(cash.owed, isTrue);
+  });
+
+  testWidgets('picking an account type on the phone sets its type', (
+    tester,
+  ) async {
+    final state = await pumpApp(
+      tester,
+      data: sample(),
+      size: const Size(400, 860),
+    );
+    await tester.tap(find.text('See all 2 entries'));
+    await tester.pumpAndSettle();
+    // The newest entry has Cash, Savings and Card.
+    await tester.tap(find.text('3 items'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Savings').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit item'), findsOneWidget);
+    await tester.tap(find.text('Other assets').last);
+    await tester.pumpAndSettle();
+    // The menu builds its rows lazily, so scroll to the US account types.
+    await tester.scrollUntilVisible(
+      find.text('Roth IRA'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(find.text('Roth IRA').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Counts as Retirement.'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Roth IRA'), findsWidgets);
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    final item = state.entries.last.items.firstWhere(
+      (i) => i.name == 'Savings',
+    );
+    expect(item.kind?.id, 'us-roth-ira');
+    expect(item.type, AssetClass.retirement);
   });
 
   testWidgets('dark mode renders', (tester) async {

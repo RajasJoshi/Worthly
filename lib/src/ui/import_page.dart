@@ -149,8 +149,25 @@ class _ImportPageState extends State<ImportPage> {
               onChanged: (v) => setState(() => m = m.copyWith(owed: v)),
             ),
           ),
+          _field(
+            'Type',
+            DropdownButtonFormField<int>(
+              initialValue: m.type,
+              items: _columns(none: 'Not in file'),
+              onChanged: (v) => setState(() => m = m.copyWith(type: v)),
+            ),
+          ),
+          _field(
+            'Account type',
+            DropdownButtonFormField<int>(
+              initialValue: m.kind,
+              items: _columns(none: 'Not in file'),
+              onChanged: (v) => setState(() => m = m.copyWith(kind: v)),
+            ),
+          ),
           Text(
-            'A negative value, or yes in the “I owe this” column, is read as something you owe.',
+            'A negative value, yes in the “I owe this” column, or a debt type such as Mortgage is read as something you owe. '
+            'Types are matched by words like Savings, Stocks, Gold or Home loan, and account types by names like FD, PPF, Cash ISA or 401(k). Anything else becomes Other.',
             style: TextStyle(color: c.muted, fontSize: 13),
           ),
           const SizedBox(height: 16),

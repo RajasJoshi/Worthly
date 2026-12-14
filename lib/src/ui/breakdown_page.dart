@@ -44,6 +44,8 @@ class BreakdownPage extends StatelessWidget {
                   'From your entry on ${formatDate(latest!.date)}, in ${state.view}.',
                   style: TextStyle(color: c.muted),
                 ),
+                const SectionTitle('By type'),
+                _TypeCard(breakdown: b),
                 const SectionTitle('Net in each currency'),
                 Card(
                   child: Padding(
@@ -155,7 +157,7 @@ class _ItemTable extends StatelessWidget {
             ListTile(
               title: Text(r.item.name),
               subtitle: Text(
-                '${fmt.money(r.item.value, r.item.currency)} · ${r.item.currency}',
+                '${r.item.typeLabel} · ${fmt.money(r.item.value, r.item.currency)} · ${r.item.currency}',
                 style: TextStyle(color: c.muted),
               ),
               trailing: Column(
@@ -176,6 +178,132 @@ class _ItemTable extends StatelessWidget {
             if (r != rows.last) const Divider(),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Totals by type: what you own, then what you owe. Each share is of its
+/// own group, so the percentages add up to 100 in each.
+class _TypeCard extends StatelessWidget {
+  const _TypeCard({required this.breakdown});
+  final Breakdown breakdown;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final b = breakdown;
+    Widget group(String title, List<ClassShare> rows, Color color, String of) =>
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                title,
+                style: TextStyle(
+                  color: c.muted,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            for (final r in rows) _TypeRow(row: r, color: color, of: of),
+          ],
+        );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (b.ownedByType.isNotEmpty)
+              group('You own', b.ownedByType, c.chart, 'what you own'),
+            if (b.ownedByType.isNotEmpty && b.owedByType.isNotEmpty)
+              const Divider(height: 24),
+            if (b.owedByType.isNotEmpty)
+              group('You owe', b.owedByType, c.loss, 'what you owe'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TypeRow extends StatelessWidget {
+  const _TypeRow({required this.row, required this.color, required this.of});
+  final ClassShare row;
+  final Color color;
+  final String of;
+
+  @override
+  Widget build(BuildContext context) {
+    final fmt = Fmt(AppScope.of(context));
+    final c = context.colors;
+    final percent = '${(row.share * 100).round()}%';
+    final count = '${row.count} ${row.count == 1 ? 'item' : 'items'}';
+    // Text can wrap and grow with the user's text size, so nothing here
+    // has a fixed width.
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    row.type.label,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(fmt.total(row.inView), textAlign: TextAlign.right),
+              ],
+            ),
+            const SizedBox(height: 4),
+            ExcludeSemantics(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: row.share,
+                  minHeight: 8,
+                  color: color,
+                  backgroundColor: c.soft,
+                ),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '$percent of $of · $count',
+              style: TextStyle(color: c.muted, fontSize: 12),
+            ),
+            for (final p in row.parts)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 12, top: 2),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        p.kind == null
+                            ? 'Other ${row.type.label.toLowerCase()}'
+                            : '${p.kind!.label} · ${p.kind!.region.name}',
+                        style: TextStyle(color: c.muted, fontSize: 13),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      fmt.total(p.inView),
+                      style: TextStyle(color: c.muted, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

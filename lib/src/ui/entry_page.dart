@@ -19,7 +19,8 @@ class _Row {
     String name = '',
     String value = '',
     this.currency = 'USD',
-    this.owed = false,
+    this.type = AssetClass.otherAsset,
+    this.kind,
   }) : name = TextEditingController(text: name),
        value = TextEditingController(text: value);
 
@@ -27,14 +28,19 @@ class _Row {
     name: i.name,
     value: formatPlain(i.value),
     currency: i.currency,
-    owed: i.owed,
+    type: i.type,
+    kind: i.kind,
   );
 
   final key = UniqueKey();
   final TextEditingController name;
   final TextEditingController value;
   String currency;
-  bool owed;
+  AssetClass type;
+  AccountKind? kind;
+
+  bool get owed => type.owed;
+  String get typeLabel => kind?.label ?? type.label;
 
   bool get blank => name.text.trim().isEmpty && value.text.trim().isEmpty;
   double? get amount => parseAmount(value.text);
@@ -46,7 +52,8 @@ class _Row {
       name: name.text.trim(),
       currency: currency,
       value: v,
-      owed: owed,
+      type: type,
+      kind: kind,
     );
   }
 
@@ -187,7 +194,11 @@ class _EntryPageState extends State<EntryPage> {
       showDragHandle: true,
       builder: (_) => AppScope(
         state: state,
-        child: _ItemSheet(row: r, isNew: row == null),
+        child: _ItemSheet(
+          row: r,
+          isNew: row == null,
+          currencies: _heldCurrencies,
+        ),
       ),
     );
     if (saved == true && row == null) rows.add(r);
@@ -229,7 +240,7 @@ class _EntryPageState extends State<EntryPage> {
       if (v < 0) {
         setState(
           () => error =
-              'Enter “${r.name.text.trim()}” as a positive amount and tick “I owe this” for a debt.',
+              'Enter “${r.name.text.trim()}” as a positive amount, and pick a type under “You owe” for a debt.',
         );
         return;
       }
@@ -512,14 +523,8 @@ class _EntryPageState extends State<EntryPage> {
                     textAlign: TextAlign.right,
                   ),
                 ),
-                SizedBox(
-                  width: 90,
-                  child: Text(
-                    'I owe this',
-                    style: head,
-                    textAlign: TextAlign.center,
-                  ),
-                ),
+                const SizedBox(width: 8),
+                Expanded(flex: 3, child: Text('Type', style: head)),
                 Expanded(
                   flex: 2,
                   child: Text(
@@ -589,11 +594,19 @@ class _EntryPageState extends State<EntryPage> {
                         child: _itemChange(r),
                       ),
                     ),
-                    SizedBox(
-                      width: 90,
-                      child: Checkbox(
-                        value: r.owed,
-                        onChanged: (v) => setState(() => r.owed = v ?? false),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 3,
+                      child: TypeField(
+                        type: r.type,
+                        kind: r.kind,
+                        currencies: [r.currency, ..._heldCurrencies],
+                        dense: true,
+                        semanticLabel: _typeLabel(r),
+                        onChanged: (t, k) => setState(() {
+                          r.type = t;
+                          r.kind = k;
+                        }),
                       ),
                     ),
                     Expanded(
@@ -615,6 +628,18 @@ class _EntryPageState extends State<EntryPage> {
         ),
       ),
     );
+  }
+
+  /// Home currency first, then the others in this entry.
+  List<String> get _heldCurrencies => [
+    state.home,
+    for (final r in rows)
+      if (r.currency != state.home) r.currency,
+  ];
+
+  String _typeLabel(_Row r) {
+    final name = r.name.text.trim();
+    return name.isEmpty ? 'Type' : 'Type of $name';
   }
 
   Widget _itemChange(_Row r) {
@@ -662,7 +687,7 @@ class _EntryPageState extends State<EntryPage> {
                   r.currency,
                   if (_previousOf(r) case final p?)
                     'was ${fmt.money(p.value, p.currency)}',
-                  if (r.owed) 'I owe this',
+                  r.typeLabel,
                 ].join(' · '),
               ),
               trailing: Row(
@@ -760,9 +785,14 @@ class _EntryPageState extends State<EntryPage> {
 
 /// The phone's "Add item" sheet.
 class _ItemSheet extends StatefulWidget {
-  const _ItemSheet({required this.row, required this.isNew});
+  const _ItemSheet({
+    required this.row,
+    required this.isNew,
+    required this.currencies,
+  });
   final _Row row;
   final bool isNew;
+  final List<String> currencies;
 
   @override
   State<_ItemSheet> createState() => _ItemSheetState();
@@ -772,7 +802,8 @@ class _ItemSheetState extends State<_ItemSheet> {
   late final name = TextEditingController(text: widget.row.name.text);
   late final value = TextEditingController(text: widget.row.value.text);
   late String currency = widget.row.currency;
-  late bool owed = widget.row.owed;
+  late AssetClass type = widget.row.type;
+  late AccountKind? kind = widget.row.kind;
   String? error;
 
   @override
@@ -796,7 +827,8 @@ class _ItemSheetState extends State<_ItemSheet> {
       ..name.text = name.text.trim()
       ..value.text = value.text.trim()
       ..currency = currency
-      ..owed = owed;
+      ..type = type
+      ..kind = kind;
     Navigator.pop(context, true);
   }
 
@@ -836,16 +868,28 @@ class _ItemSheetState extends State<_ItemSheet> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(labelText: 'Value'),
           ),
-          const SizedBox(height: 4),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('I owe this'),
-            subtitle: Text(
-              'A loan, mortgage or card. It is subtracted from your total.',
-              style: TextStyle(color: c.muted),
+          const SizedBox(height: 12),
+          TypeField(
+            label: 'Type',
+            type: type,
+            kind: kind,
+            currencies: [currency, ...widget.currencies],
+            onChanged: (t, k) => setState(() {
+              type = t;
+              kind = k;
+            }),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            child: Text(
+              [
+                if (kind != null) 'Counts as ${type.label}.',
+                type.owed
+                    ? 'Something you owe, subtracted from your total.'
+                    : 'Something you own, added to your total.',
+              ].join(' '),
+              style: TextStyle(color: c.muted, fontSize: 13),
             ),
-            value: owed,
-            onChanged: (v) => setState(() => owed = v),
           ),
           if (error != null)
             Text(
