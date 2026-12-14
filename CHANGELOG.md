@@ -32,6 +32,10 @@ uses [Semantic Versioning](https://semver.org/).
   apostrophe so spreadsheets don't run it as a formula. Importing that CSV
   now removes the apostrophe again, so an exported CSV or Excel file imports
   back unchanged.
+- CSV export keeps every digit of an amount instead of rounding to six
+  decimals.
+- Saving a backup or an export now says so when the file can't be written,
+  instead of failing without a message.
 
 ### Compatibility
 
