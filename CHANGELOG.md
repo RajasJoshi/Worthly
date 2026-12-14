@@ -28,7 +28,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 - Data and backup files from 1.0 open as before, with every item as "Other
   assets" or "Other debts". Files saved by this version still open in 1.0,
-  which ignores the types.
+  which ignores the types. If you edit and save them again in 1.0, the
+  types are dropped and those items come back as "Other assets" or "Other
+  debts".
 
 ## 1.0.1
 
