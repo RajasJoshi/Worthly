@@ -50,7 +50,7 @@ jobs:
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/worthly-${GITHUB_REF_NAME}-android.apk"
           cp build/app/outputs/bundle/release/app-release.aab "dist/worthly-${GITHUB_REF_NAME}-android.aab"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android
           path: dist/*
@@ -70,7 +70,7 @@ jobs:
           mkdir -p dist
           cp linux/packaging/* build/linux/x64/release/bundle/
           tar -czf "dist/worthly-${GITHUB_REF_NAME}-linux-x64.tar.gz" -C build/linux/x64/release bundle
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: dist/*
@@ -89,7 +89,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath "dist/worthly-$env:GITHUB_REF_NAME-windows-x64.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: dist/*
@@ -107,7 +107,7 @@ jobs:
       - run: |
           mkdir -p dist
           ditto -c -k --keepParent "build/macos/Build/Products/Release/Worthly.app" "dist/worthly-${GITHUB_REF_NAME}-macos.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos
           path: dist/*
