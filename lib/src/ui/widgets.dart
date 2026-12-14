@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../currencies.dart';
+import '../model.dart';
 import '../money.dart';
 import 'theme.dart';
 
@@ -98,6 +99,106 @@ class CurrencyField extends StatelessWidget {
       onChanged: (v) {
         if (v != null) onChanged(v);
       },
+    );
+  }
+}
+
+/// Picks an item's type: a broad type (assets, then debts), or an account
+/// type from one country, which sets the broad type it counts as.
+class TypeField extends StatelessWidget {
+  const TypeField({
+    super.key,
+    required this.type,
+    required this.kind,
+    required this.onChanged,
+    this.currencies = const [],
+    this.label,
+    this.semanticLabel,
+    this.dense = false,
+  });
+
+  final AssetClass type;
+  final AccountKind? kind;
+  final void Function(AssetClass type, AccountKind? kind) onChanged;
+
+  /// Currencies the user holds, home first. Their countries' account types
+  /// are listed first.
+  final List<String> currencies;
+  final String? label;
+
+  /// Read by screen readers, such as "Type of HDFC PPF".
+  final String? semanticLabel;
+  final bool dense;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    DropdownMenuItem<Object> heading(String text) => DropdownMenuItem(
+      enabled: false,
+      child: Text(
+        text,
+        style: TextStyle(
+          color: c.muted,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+    DropdownMenuItem<Object> option(Object value, String title, String hint) =>
+        DropdownMenuItem(
+          value: value,
+          child: dense
+              ? Text(title, overflow: TextOverflow.ellipsis)
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, overflow: TextOverflow.ellipsis),
+                    Text(
+                      hint,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: c.muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+        );
+    final items = [
+      heading('You own'),
+      for (final t in AssetClass.assets) option(t, t.label, t.hint),
+      heading('You owe'),
+      for (final t in AssetClass.debts) option(t, t.label, t.hint),
+      for (final r in Region.ordered(currencies)) ...[
+        heading(r.name),
+        for (final k in AccountKind.inRegion(r))
+          option(k, k.label, '${k.hint}. Counts as ${k.type.label}.'),
+      ],
+    ];
+    return Semantics(
+      label: semanticLabel,
+      child: DropdownButtonFormField<Object>(
+        initialValue: kind ?? type,
+        isExpanded: true,
+        itemHeight: dense ? null : 56,
+        decoration: InputDecoration(labelText: label),
+        items: items,
+        // The closed field shows the name alone, on one line.
+        selectedItemBuilder: (_) => [
+          for (final i in items)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(switch (i.value) {
+                final AccountKind k => k.label,
+                final AssetClass t => t.label,
+                _ => '',
+              }, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: (v) => switch (v) {
+          final AccountKind k => onChanged(k.type, k),
+          final AssetClass t => onChanged(t, null),
+          _ => null,
+        },
+      ),
     );
   }
 }

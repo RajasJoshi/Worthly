@@ -5,14 +5,37 @@
 /// owns or owes on that date, with the exchange rates used for that date.
 library;
 
+import 'asset_class.dart';
+
+export 'asset_class.dart';
+
 /// One thing the user owns or owes, as recorded in one entry.
 class Item {
+  /// [type] decides whether the item is owed. [owed] is used only when no
+  /// type is given, to pick "Other assets" or "Other debts". When [kind] is
+  /// given, its own type wins over [type], so an item never carries a type
+  /// that disagrees with its account type.
   const Item({
     required this.name,
     required this.currency,
     required this.value,
-    this.owed = false,
-  });
+    AssetClass? type,
+    this.kind,
+    bool owed = false,
+  }) : _type = type ?? (owed ? AssetClass.otherDebt : AssetClass.otherAsset);
+
+  Item.ofKind({
+    required String name,
+    required String currency,
+    required double value,
+    required AccountKind kind,
+  }) : this(
+         name: name,
+         currency: currency,
+         value: value,
+         type: kind.type,
+         kind: kind,
+       );
 
   final String name;
 
@@ -22,8 +45,20 @@ class Item {
   /// Amount in [currency]. Always zero or more; [owed] decides the sign.
   final double value;
 
+  /// What kind of thing this is, such as stocks or a mortgage. Totals by
+  /// type use this. Always the account type's own type when there is one.
+  AssetClass get type => kind?.type ?? _type;
+  final AssetClass _type;
+
+  /// The country-specific account type, such as an Indian fixed deposit or
+  /// a UK Cash ISA, if the user picked one.
+  final AccountKind? kind;
+
+  /// The most specific name of the type, such as "Fixed deposit".
+  String get typeLabel => kind?.label ?? type.label;
+
   /// True for a loan, mortgage or card balance, which is subtracted.
-  final bool owed;
+  bool get owed => type.owed;
 
   /// The value with its sign: negative when owed.
   double get signedValue => owed ? -value : value;
@@ -31,27 +66,42 @@ class Item {
   /// Matches the same item across entries.
   String get key => '${name.trim().toLowerCase()}|$currency';
 
-  Item copyWith({String? name, String? currency, double? value, bool? owed}) =>
-      Item(
-        name: name ?? this.name,
-        currency: currency ?? this.currency,
-        value: value ?? this.value,
-        owed: owed ?? this.owed,
-      );
+  /// Keeps the type and account type.
+  Item copyWith({String? name, String? currency, double? value}) => Item(
+    name: name ?? this.name,
+    currency: currency ?? this.currency,
+    value: value ?? this.value,
+    type: type,
+    kind: kind,
+  );
 
+  /// `owed` is still written so that Worthly 1.0 reads the totals right.
   Map<String, dynamic> toJson() => {
     'name': name,
     'currency': currency,
     'value': value,
     if (owed) 'owed': true,
+    'type': type.id,
+    if (kind != null) 'kind': kind!.id,
   };
 
-  factory Item.fromJson(Map<String, dynamic> j) => Item(
-    name: j['name'] as String,
-    currency: j['currency'] as String,
-    value: (j['value'] as num).toDouble(),
-    owed: j['owed'] as bool? ?? false,
-  );
+  /// A missing type (files from 1.0), or one this version doesn't know, is
+  /// read as "Other assets" or "Other debts". A type that disagrees with
+  /// `owed` gives way to it, so totals never change sign. An unknown
+  /// account type is dropped and the stored type kept.
+  factory Item.fromJson(Map<String, dynamic> j) {
+    final owed = j['owed'] as bool? ?? false;
+    final kind = AccountKind.fromId(j['kind'] as String?);
+    final type = kind?.type ?? AssetClass.fromId(j['type'] as String?);
+    final fits = type != null && type.owed == owed;
+    return Item(
+      name: j['name'] as String,
+      currency: j['currency'] as String,
+      value: (j['value'] as num).toDouble(),
+      type: fits ? type : AssetClass.fallback(owed: owed),
+      kind: fits ? kind : null,
+    );
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -59,10 +109,11 @@ class Item {
       other.name == name &&
       other.currency == currency &&
       other.value == value &&
-      other.owed == owed;
+      other.type == type &&
+      other.kind == kind;
 
   @override
-  int get hashCode => Object.hash(name, currency, value, owed);
+  int get hashCode => Object.hash(name, currency, value, type, kind);
 }
 
 /// Exchange rates saved with an entry.

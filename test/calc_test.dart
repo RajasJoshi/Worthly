@@ -80,4 +80,92 @@ void main() {
     final shares = b.byCurrency.fold(0.0, (a, s) => a + s.share);
     expect(shares, closeTo(1, 1e-9));
   });
+
+  test('breakdown by type, as shares of what you own and owe', () {
+    final e = entry(DateTime(2026, 1, 1), [
+      const Item(
+        name: 'Fund',
+        currency: 'USD',
+        value: 600,
+        type: AssetClass.stocks,
+      ),
+      const Item(
+        name: 'Bank',
+        currency: 'USD',
+        value: 300,
+        type: AssetClass.cash,
+      ),
+      const Item(
+        name: 'Euro bank',
+        currency: 'EUR',
+        value: 1000 / 1.08 * 0.1,
+        type: AssetClass.cash,
+      ),
+      const Item(
+        name: 'Card',
+        currency: 'USD',
+        value: 50,
+        type: AssetClass.card,
+      ),
+      const Item(
+        name: 'Car loan',
+        currency: 'USD',
+        value: 150,
+        type: AssetClass.loan,
+      ),
+    ]);
+    final b = breakdownOf(e, 'USD')!;
+    expect(b.ownedByType.map((s) => s.type), [
+      AssetClass.stocks,
+      AssetClass.cash,
+    ]);
+    expect(b.ownedByType.last.inView, closeTo(400, 1e-9));
+    expect(b.ownedByType.last.count, 2);
+    expect(b.ownedByType.first.share, closeTo(0.6, 1e-9));
+    expect(b.owedByType.map((s) => s.type), [AssetClass.loan, AssetClass.card]);
+    expect(b.owedByType.first.share, closeTo(0.75, 1e-9));
+    // No account types, so no parts.
+    expect(b.ownedByType.first.parts, isEmpty);
+    for (final group in [b.ownedByType, b.owedByType]) {
+      expect(group.fold(0.0, (a, s) => a + s.share), closeTo(1, 1e-9));
+    }
+  });
+
+  test('breakdown splits a type by account type', () {
+    final e = entry(DateTime(2026, 1, 1), [
+      Item.ofKind(
+        name: 'FD 1',
+        currency: 'USD',
+        value: 100,
+        kind: AccountKind.fromId('in-fd')!,
+      ),
+      Item.ofKind(
+        name: 'FD 2',
+        currency: 'USD',
+        value: 50,
+        kind: AccountKind.fromId('in-fd')!,
+      ),
+      Item.ofKind(
+        name: 'ISA',
+        currency: 'USD',
+        value: 200,
+        kind: AccountKind.fromId('uk-cash-isa')!,
+      ),
+      const Item(
+        name: 'Wallet',
+        currency: 'USD',
+        value: 10,
+        type: AssetClass.cash,
+      ),
+    ]);
+    final cash = breakdownOf(e, 'USD')!.ownedByType.single;
+    expect(cash.type, AssetClass.cash);
+    expect(cash.inView, 360);
+    expect(
+      [for (final p in cash.parts) p.kind?.id],
+      ['uk-cash-isa', 'in-fd', null],
+    );
+    expect(cash.parts[1].inView, 150);
+    expect(cash.parts[1].count, 2);
+  });
 }

@@ -7,39 +7,48 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'export.dart';
 import 'model.dart';
-import 'money.dart';
 
 String _cell(String s) {
-  if (s.contains(RegExp(r'[",\r\n]')) || s.startsWith(RegExp(r'[=+\-@]'))) {
+  final guard = _formulaLike.hasMatch(s);
+  if (guard || s.contains(RegExp(r'[",\r\n]'))) {
     // Quote, and guard against spreadsheet formulas in item names.
-    final guarded = s.startsWith(RegExp(r'[=+\-@]')) ? "'$s" : s;
+    final guarded = guard ? "'$s" : s;
     return '"${guarded.replaceAll('"', '""')}"';
   }
   return s;
 }
 
-/// One row per item, with its value in the home currency at that entry's
-/// rates.
+/// Text that starts like a formula, after any apostrophes. A name that
+/// already starts with an apostrophe and then =, +, - or @ gets one more,
+/// so [unguardCsvCell] gives back exactly what was written.
+final _formulaLike = RegExp(r"^'*[=+\-@]");
+
+/// Takes off the apostrophe that CSV export puts before formula-like text.
+String unguardCsvCell(String s) =>
+    s.startsWith("'") && _formulaLike.hasMatch(s) ? s.substring(1) : s;
+
+/// The [exportTable] as CSV.
 Uint8List csvBytes(AppData data) {
-  final home = data.settings.homeCurrency ?? 'USD';
-  final b = StringBuffer()
-    ..write('Date,Item,Currency,Value,I owe this,Value in $home\r\n');
-  for (final e in data.entries) {
-    for (final i in e.items) {
-      final inHome = e.rates.convert(i.value, i.currency, home);
-      b.write(
-        [
-          formatIsoDate(e.date),
-          _cell(i.name),
-          i.currency,
-          formatPlain(i.value),
-          i.owed ? 'yes' : 'no',
-          inHome == null ? '' : inHome.toStringAsFixed(2),
-        ].join(','),
-      );
-      b.write('\r\n');
-    }
+  final t = exportTable(data);
+  final b = StringBuffer()..write('${t.headers.map(_cell).join(',')}\r\n');
+  for (final row in t.rows) {
+    final last = row.length - 1;
+    b.write(
+      [
+        for (var i = 0; i < row.length; i++)
+          switch (row[i]) {
+            final DateTime d => formatIsoDate(d),
+            // The value in the home currency, in cents.
+            final double v when i == last => v.toStringAsFixed(2),
+            final double v => plainNumber(v),
+            final String s => _cell(s),
+            _ => '',
+          },
+      ].join(','),
+    );
+    b.write('\r\n');
   }
   // A byte order mark helps Excel read the file as UTF-8.
   return Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(b.toString())]);

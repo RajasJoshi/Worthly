@@ -8,10 +8,14 @@ rates and shows how your net worth changed, split into what came from your
 balances (money in, out and market moves) and what came from exchange rates.
 
 - Any of 30 major currencies, with rates from the European Central Bank
-- Net worth chart, history of entries and a breakdown by currency
+- Net worth chart, history of entries and a breakdown by type and by
+  currency
+- A type for each item, such as cash, stocks, retirement or a mortgage,
+  plus account types from India, the UK, the US, Canada and Australia
+  (fixed deposits, PPF, ISAs, 401(k)s and more)
 - "Show in" any currency without changing your home currency
 - Indian (₹2,50,000) or international (₹250,000) grouping for rupees
-- Import from a spreadsheet (.xlsx or CSV) and export to CSV
+- Import from a spreadsheet (.xlsx or CSV) and export to .xlsx or CSV
 - Backup files, optionally protected with a password
 - Optional app lock with the device PIN or fingerprint, and hidden amounts
 - Light and dark themes
@@ -65,10 +69,11 @@ Publishing a release, signing and app store notes are in
 | Part | Where |
 | --- | --- |
 | Data model and JSON format | `lib/src/model.dart` |
+| Item types and account types | `lib/src/asset_class.dart` |
 | Totals, change split, breakdown | `lib/src/calc.dart` |
 | Exchange rates (Frankfurter) | `lib/src/rates.dart` |
 | Backup files and encryption | `lib/src/backup.dart` |
-| Spreadsheet import, CSV export | `lib/src/import.dart`, `lib/src/xlsx.dart`, `lib/src/csv.dart` |
+| Spreadsheet import and export | `lib/src/import.dart`, `lib/src/export.dart`, `lib/src/xlsx.dart`, `lib/src/csv.dart` |
 | Saving on the device | `lib/src/storage.dart` |
 | App state | `lib/src/app_state.dart` |
 | Screens | `lib/src/ui/` |
@@ -76,6 +81,17 @@ Publishing a release, signing and app store notes are in
 **Change split.** Between two entries, the balance part values both entries'
 items at the *earlier* entry's rates, so it shows what changed if rates had
 stood still. The rest of the change is put down to exchange rates.
+
+**Types.** Every item has one broad type (cash and bank, stocks and funds,
+bonds, retirement, property, vehicles, crypto, gold and metals, other
+assets; loans, mortgage, credit cards, other debts). A debt type is what
+makes an item count as owed. An item can also have an account type from one
+country, such as an Indian fixed deposit or a UK Stocks and Shares ISA. Each
+account type counts as one broad type (a fixed deposit counts as cash and
+bank), so the totals by type compare across countries. To add an account
+type, add it to `accountKinds` in `lib/src/asset_class.dart`; never change
+an existing id. Items saved by Worthly 1.0 have no type and show as "Other
+assets" or "Other debts", and files written now still open in 1.0.
 
 **Backups.** A backup is the app's JSON data. With a password, it is
 encrypted with AES-256-GCM using a key derived by PBKDF2-HMAC-SHA512
