@@ -7,6 +7,7 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'export.dart';
 import 'model.dart';
 import 'money.dart';
 
@@ -19,31 +20,26 @@ String _cell(String s) {
   return s;
 }
 
-/// One row per item, with its value in the home currency at that entry's
-/// rates.
+/// The [exportTable] as CSV.
 Uint8List csvBytes(AppData data) {
-  final home = data.settings.homeCurrency ?? 'USD';
-  final b = StringBuffer()
-    ..write(
-      'Date,Item,Type,Account type,Currency,Value,I owe this,Value in $home\r\n',
+  final t = exportTable(data);
+  final b = StringBuffer()..write('${t.headers.map(_cell).join(',')}\r\n');
+  for (final row in t.rows) {
+    final last = row.length - 1;
+    b.write(
+      [
+        for (var i = 0; i < row.length; i++)
+          switch (row[i]) {
+            final DateTime d => formatIsoDate(d),
+            // The value in the home currency, in cents.
+            final double v when i == last => v.toStringAsFixed(2),
+            final double v => formatPlain(v),
+            final String s => _cell(s),
+            _ => '',
+          },
+      ].join(','),
     );
-  for (final e in data.entries) {
-    for (final i in e.items) {
-      final inHome = e.rates.convert(i.value, i.currency, home);
-      b.write(
-        [
-          formatIsoDate(e.date),
-          _cell(i.name),
-          _cell(i.type.label),
-          _cell(i.kind?.fullLabel ?? ''),
-          i.currency,
-          formatPlain(i.value),
-          i.owed ? 'yes' : 'no',
-          inHome == null ? '' : inHome.toStringAsFixed(2),
-        ].join(','),
-      );
-      b.write('\r\n');
-    }
+    b.write('\r\n');
   }
   // A byte order mark helps Excel read the file as UTF-8.
   return Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(b.toString())]);

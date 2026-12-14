@@ -1,14 +1,19 @@
 // Copyright 2026 The Worthly authors.
 // SPDX-License-Identifier: Apache-2.0
 
-/// A small reader for the first worksheet of an .xlsx file. It reads cell
-/// values only (text, numbers, booleans and cached formula results).
+/// A small reader for the first worksheet of an .xlsx file, which reads
+/// cell values only (text, numbers, booleans and cached formula results),
+/// and a writer for the export.
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
+
+import 'export.dart';
+import 'model.dart';
 
 class XlsxException implements Exception {
   const XlsxException(this.message);
@@ -116,3 +121,153 @@ List<List<String>> _readSheet(XmlDocument doc, List<String> shared) {
   }
   return rows;
 }
+
+/// The [exportTable] as an .xlsx workbook with one sheet. Dates are real
+/// spreadsheet dates and amounts are numbers, so they sort and sum. Text is
+/// written as inline strings, which spreadsheets never run as formulas.
+Uint8List xlsxBytes(AppData data) {
+  final t = exportTable(data);
+  final sheet = StringBuffer()
+    ..write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')
+    ..write('<worksheet xmlns="$_mainNs">')
+    ..write(
+      '<sheetViews><sheetView workbookViewId="0">'
+      '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+      '</sheetView></sheetViews>',
+    )
+    ..write('<cols>');
+  const widths = [12, 28, 18, 28, 10, 14, 11, 16];
+  for (var i = 0; i < t.headers.length; i++) {
+    final w = i < widths.length ? widths[i] : 14;
+    sheet.write(
+      '<col min="${i + 1}" max="${i + 1}" width="$w" customWidth="1"/>',
+    );
+  }
+  sheet
+    ..write('</cols><sheetData>')
+    ..write(_row(1, [for (final h in t.headers) h], header: true));
+  for (var r = 0; r < t.rows.length; r++) {
+    sheet.write(_row(r + 2, t.rows[r]));
+  }
+  sheet.write('</sheetData></worksheet>');
+
+  final a = Archive()
+    ..add(ArchiveFile.string('[Content_Types].xml', _contentTypes))
+    ..add(ArchiveFile.string('_rels/.rels', _rootRels))
+    ..add(ArchiveFile.string('xl/workbook.xml', _workbook))
+    ..add(ArchiveFile.string('xl/_rels/workbook.xml.rels', _workbookRels))
+    ..add(ArchiveFile.string('xl/styles.xml', _styles))
+    ..add(ArchiveFile.string('xl/worksheets/sheet1.xml', sheet.toString()));
+  return Uint8List.fromList(ZipEncoder().encode(a));
+}
+
+const _mainNs = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+
+/// Style indexes in [_styles].
+const _dateStyle = 1, _centsStyle = 2, _headerStyle = 3;
+
+String _row(int r, List<Object?> cells, {bool header = false}) {
+  final b = StringBuffer('<row r="$r">');
+  final last = cells.length - 1;
+  for (var i = 0; i < cells.length; i++) {
+    final ref = '${_columnName(i)}$r';
+    switch (cells[i]) {
+      case final String s:
+        final style = header ? ' s="$_headerStyle"' : '';
+        b.write(
+          '<c r="$ref" t="inlineStr"$style><is><t xml:space="preserve">'
+          '${_escape(s)}</t></is></c>',
+        );
+      case final DateTime d:
+        final days = DateTime.utc(
+          d.year,
+          d.month,
+          d.day,
+        ).difference(DateTime.utc(1899, 12, 30)).inDays;
+        b.write('<c r="$ref" s="$_dateStyle"><v>$days</v></c>');
+      case final double v:
+        final style = i == last ? ' s="$_centsStyle"' : '';
+        b.write('<c r="$ref"$style><v>${_number(v)}</v></c>');
+      default:
+        break; // an empty cell
+    }
+  }
+  b.write('</row>');
+  return b.toString();
+}
+
+String _columnName(int index) {
+  var n = index + 1;
+  var s = '';
+  while (n > 0) {
+    final m = (n - 1) % 26;
+    s = String.fromCharCode(65 + m) + s;
+    n = (n - 1) ~/ 26;
+  }
+  return s;
+}
+
+/// Shortest exact form, never in exponent notation.
+String _number(double v) {
+  if (v == v.roundToDouble() && v.abs() < 1e15) return v.toStringAsFixed(0);
+  final s = v.toString();
+  return s.contains('e') ? v.toStringAsFixed(10) : s;
+}
+
+/// Escapes XML and drops characters XML can't hold.
+String _escape(String s) => s
+    .replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+
+const _contentTypes =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    '<Default Extension="xml" ContentType="application/xml"/>'
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+    '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+    '</Types>';
+
+const _rootRels =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+    '</Relationships>';
+
+const _workbook =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<workbook xmlns="$_mainNs" '
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+    '<sheets><sheet name="Worthly" sheetId="1" r:id="rId1"/></sheets>'
+    '</workbook>';
+
+const _workbookRels =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+    '</Relationships>';
+
+/// Cell styles: 0 plain, 1 date (yyyy-mm-dd), 2 two decimals, 3 bold.
+const _styles =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    '<styleSheet xmlns="$_mainNs">'
+    '<numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/></numFmts>'
+    '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>'
+    '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+    '<fills count="2"><fill><patternFill patternType="none"/></fill>'
+    '<fill><patternFill patternType="gray125"/></fill></fills>'
+    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    '<cellXfs count="4">'
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+    '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+    '<xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    '</cellXfs>'
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+    '</styleSheet>';

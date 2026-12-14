@@ -196,6 +196,92 @@ void main() {
     expect(items, data.entries.single.items);
   });
 
+  AppData exportSample() => AppData(
+    settings: const Settings(homeCurrency: 'USD'),
+    entries: [
+      entry(DateTime(2026, 1, 1), [
+        const Item(name: 'Cash, wallet', currency: 'EUR', value: 10.25),
+        const Item(
+          name: '=HYPERLINK("x") & <b>',
+          currency: 'USD',
+          value: 1,
+          type: AssetClass.card,
+        ),
+        Item.ofKind(
+          name: 'SBI FD',
+          currency: 'INR',
+          value: 250000,
+          kind: AccountKind.fromId('in-fd')!,
+        ),
+      ]),
+      entry(DateTime(2026, 12, 1), [
+        Item.ofKind(
+          name: 'Vanguard ISA',
+          currency: 'GBP',
+          value: 1234.5678,
+          kind: AccountKind.fromId('uk-ss-isa')!,
+        ),
+      ], rates: const Rates(base: 'USD')),
+    ],
+  );
+
+  for (final (name, bytes) in [
+    ('export.csv', csvBytes),
+    ('export.xlsx', xlsxBytes),
+  ]) {
+    test('$name imports back with the same items and dates', () {
+      final data = exportSample();
+      final t = readTable(name, bytes(data));
+      expect(t.rows.length, 4);
+      final m = guessMapping(
+        t.headers,
+        homeCurrency: 'USD',
+        today: DateTime(2026, 12, 14),
+      );
+      expect(
+        [m.date, m.name, m.type, m.kind, m.currency, m.value, m.owed],
+        [0, 1, 2, 3, 4, 5, 6],
+      );
+      final rows = checkImport(t, m).rows;
+      expect(
+        [for (final r in rows) r.date],
+        [
+          DateTime(2026, 1, 1),
+          DateTime(2026, 1, 1),
+          DateTime(2026, 1, 1),
+          DateTime(2026, 12, 1),
+        ],
+      );
+      expect(
+        [for (final r in rows) r.item],
+        [for (final e in data.entries) ...e.items],
+      );
+    });
+  }
+
+  test('xlsx export has real dates, numbers and plain text', () {
+    final rows = readXlsx(xlsxBytes(exportSample()));
+    expect(rows.first, [
+      'Date',
+      'Item',
+      'Type',
+      'Account type',
+      'Currency',
+      'Value',
+      'I owe this',
+      'Value in USD',
+    ]);
+    // A date serial, not text.
+    expect(rows[1][0], '46023');
+    expect(rows[1][5], '10.25');
+    expect(rows[1][7], '11.07');
+    // Names are kept as written: inline strings are never formulas.
+    expect(rows[2][1], '=HYPERLINK("x") & <b>');
+    expect(rows[3][3], 'Fixed deposit (India)');
+    // No rate: the value in USD is left empty.
+    expect(rows[4].length, 7);
+  });
+
   test('import reads types from common words', () {
     final t = ImportTable(
       ['Name', 'Value', 'Category'],
