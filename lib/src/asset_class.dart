@@ -396,8 +396,16 @@ ParsedType? parseType(String text, {String? currency}) {
       .toSet();
   // A single word must match a whole word; a phrase can be anywhere.
   bool has(String w) =>
-      RegExp(r'^[a-z0-9]+$').hasMatch(w) ? words.contains(w) : s.contains(w);
+      _oneWord.hasMatch(w) ? words.contains(w) : s.contains(w);
   bool any(List<String> list) => list.any(has);
+
+  // Cards that hold money, before "card" is read as a credit card.
+  if (any(['gift card', 'gift cards', 'gift voucher', 'voucher', 'vouchers'])) {
+    return (type: AssetClass.otherAsset, kind: null);
+  }
+  if (any(['debit card', 'prepaid card', 'prepaid cards'])) {
+    return (type: AssetClass.cash, kind: null);
+  }
 
   // Debts first, so "home loan" is a mortgage and "car loan" is a loan,
   // not property or a vehicle.
@@ -412,21 +420,31 @@ ParsedType? parseType(String text, {String? currency}) {
       : null;
   if (debt != null) return (type: debt, kind: null);
 
-  // Longest phrases first, so "cash isa" beats "isa" and "roth ira" beats
-  // "ira".
-  final names = [
-    for (final k in accountKinds)
-      if (currency == null || k.region.currency == currency)
-        for (final w in [k.label.toLowerCase(), ...k.words]) (k, w),
-  ];
-  _stableSort(names, (a, b) => b.$2.length.compareTo(a.$2.length));
-  for (final (k, w) in names) {
+  for (final (k, w) in _kindNames(currency)) {
     if (has(w)) return (type: k.type, kind: k);
   }
 
   final type = _classFromWords(any);
   return type == null ? null : (type: type, kind: null);
 }
+
+final _oneWord = RegExp(r'^[a-z0-9]+$');
+
+/// Account type names and words for [currency] (all countries when null),
+/// longest first, so "cash isa" beats "isa" and "roth ira" beats "ira".
+/// Built once per currency, as an import can read thousands of cells.
+List<(AccountKind, String)> _kindNames(String? currency) =>
+    _kindNamesCache.putIfAbsent(currency, () {
+      final names = [
+        for (final k in accountKinds)
+          if (currency == null || k.region.currency == currency)
+            for (final w in [k.label.toLowerCase(), ...k.words]) (k, w),
+      ];
+      _stableSort(names, (a, b) => b.$2.length.compareTo(a.$2.length));
+      return List.unmodifiable(names);
+    });
+
+final _kindNamesCache = <String?, List<(AccountKind, String)>>{};
 
 /// Reads only the broad type of a cell. See [parseType].
 AssetClass? parseAssetClass(String text, {String? currency}) =>

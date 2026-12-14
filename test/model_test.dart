@@ -154,6 +154,23 @@ void main() {
     expect(Item.fromJson(odd.toJson()), odd);
   });
 
+  test('cards that hold money are not read as debts', () {
+    expect(parseType('Gift card')?.type, AssetClass.otherAsset);
+    expect(parseType('Amazon gift vouchers')?.type, AssetClass.otherAsset);
+    expect(parseType('Debit card')?.type, AssetClass.cash);
+    expect(parseType('Prepaid card')?.type, AssetClass.cash);
+    expect(parseType('Credit card')?.type, AssetClass.card);
+    expect(parseType('Store card')?.type, AssetClass.card);
+  });
+
+  test('loose words give the same answer when read many times', () {
+    for (var i = 0; i < 3; i++) {
+      expect(parseType('my isa', currency: 'GBP')?.kind?.id, 'uk-ss-isa');
+      expect(parseType('roth', currency: 'USD')?.kind?.id, 'us-roth-ira');
+      expect(parseType('roth', currency: 'GBP')?.kind, isNull);
+    }
+  });
+
   test('account type ids are unique and each is an asset', () {
     final ids = accountKinds.map((k) => k.id).toSet();
     expect(ids.length, accountKinds.length);
