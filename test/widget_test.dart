@@ -1,0 +1,155 @@
+// Copyright 2026 The Worthly authors.
+// SPDX-License-Identifier: Apache-2.0
+
+import 'package:worthly/src/app_state.dart';
+import 'package:worthly/src/model.dart';
+import 'package:worthly/src/money.dart';
+import 'package:worthly/src/ui/app.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'helpers.dart';
+
+Future<AppState> pumpApp(
+  WidgetTester tester, {
+  AppData? data,
+  bool failRates = false,
+  Size size = const Size(1280, 860),
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final state = makeState(data: data, failRates: failRates);
+  await state.init();
+  await tester.pumpWidget(WorthlyApp(state: state));
+  await tester.pumpAndSettle();
+  return state;
+}
+
+AppData sample() => AppData(
+  settings: const Settings(homeCurrency: 'USD'),
+  entries: [
+    entry(DateTime(2026, 10, 1), const [
+      Item(name: 'Cash', currency: 'USD', value: 1000),
+      Item(name: 'Savings', currency: 'EUR', value: 1000),
+    ], id: 'a'),
+    entry(
+      DateTime(2026, 11, 1),
+      const [
+        Item(name: 'Cash', currency: 'USD', value: 1100),
+        Item(name: 'Savings', currency: 'EUR', value: 1000),
+        Item(name: 'Card', currency: 'USD', value: 200, owed: true),
+      ],
+      rates: usdBase(eur: 1.10),
+      id: 'b',
+    ),
+  ],
+);
+
+void main() {
+  testWidgets('welcome, first entry, then the log shows the total', (
+    tester,
+  ) async {
+    final state = await pumpApp(tester);
+    expect(find.text('Track your net worth'), findsOneWidget);
+    await tester.tap(find.text('Get started'));
+    await tester.pumpAndSettle();
+    expect(find.text('No entries yet'), findsOneWidget);
+
+    await tester.tap(find.text('Add first entry'));
+    await tester.pumpAndSettle();
+    expect(find.text('New entry'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Cash');
+    await tester.enterText(find.widgetWithText(TextField, '0'), '1500');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save entry'));
+    await tester.pumpAndSettle();
+
+    expect(state.entries.single.items.single.value, 1500);
+    expect(find.text('Log'), findsWidgets);
+    expect(find.text(r'$1,500'), findsWidgets);
+  });
+
+  testWidgets('log shows the change split and hides amounts', (tester) async {
+    await pumpApp(tester, data: sample());
+    // 1100 + 1100 - 200 = 2000 now; 1000 + 1080 = 2080 before.
+    expect(find.text(r'$2,000'), findsWidgets);
+    expect(find.text('−\$80'), findsWidgets);
+    // Balances: +100 cash, -200 card; rates: +20 on the euros.
+    expect(find.text('−\$100'), findsWidgets);
+    expect(find.text(r'+$20'), findsWidgets);
+
+    await tester.tap(find.byTooltip('Hide amounts'));
+    await tester.pumpAndSettle();
+    expect(find.text(r'$2,000'), findsNothing);
+    expect(find.text(mask), findsWidgets);
+  });
+
+  testWidgets('deleting an entry asks first', (tester) async {
+    final state = await pumpApp(tester, data: sample());
+    await tester.tap(find.text('Edit').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit entry'), findsOneWidget);
+    await tester.tap(find.text('Delete entry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete this entry?'), findsOneWidget);
+    await tester.tap(find.text('Keep it'));
+    await tester.pumpAndSettle();
+    expect(state.entries.length, 2);
+
+    await tester.tap(find.text('Delete entry'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(state.entries.length, 1);
+    expect(state.entries.single.id, 'a');
+  });
+
+  testWidgets('without rates the entry can still be saved', (tester) async {
+    final state = await pumpApp(tester, data: sample(), failRates: true);
+    // The monthly reminder also offers a New entry button.
+    expect(find.textContaining('over a month'), findsOneWidget);
+    await tester.tap(find.text('New entry').first);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Could not fetch rates. Type them, or try again.'),
+      findsOneWidget,
+    );
+    expect(find.text('Save, add rates later'), findsOneWidget);
+    await tester.tap(find.text('Save, add rates later'));
+    await tester.pumpAndSettle();
+    expect(state.entries.length, 3);
+    expect(state.entriesMissingRates.length, 1);
+    expect(find.textContaining('has no rates yet'), findsOneWidget);
+  });
+
+  testWidgets('phone layout: bottom tabs, breakdown and settings', (
+    tester,
+  ) async {
+    await pumpApp(tester, data: sample(), size: const Size(400, 860));
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('See all 2 entries'), findsOneWidget);
+
+    await tester.tap(find.text('Breakdown').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Net in each currency'), findsOneWidget);
+    expect(find.textContaining('A 1% move in the euro'), findsOneWidget);
+
+    await tester.tap(find.text('Settings').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Home currency'), findsWidgets);
+  });
+
+  testWidgets('dark mode renders', (tester) async {
+    await pumpApp(
+      tester,
+      data: sample().copyWith(
+        settings: const Settings(
+          homeCurrency: 'INR',
+          appearance: Appearance.dark,
+        ),
+      ),
+    );
+    expect(find.textContaining('₹'), findsWidgets);
+  });
+}

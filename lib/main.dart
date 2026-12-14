@@ -1,0 +1,31 @@
+// Copyright 2026 The Worthly authors.
+// SPDX-License-Identifier: Apache-2.0
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'src/app_state.dart';
+import 'src/device.dart';
+import 'src/rates.dart';
+import 'src/storage.dart';
+import 'src/ui/app.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  LicenseRegistry.addLicense(() async* {
+    final text = await rootBundle.loadString('LICENSE');
+    yield LicenseEntryWithLineBreaks(const ['Worthly'], text);
+  });
+
+  final dir = await getApplicationSupportDirectory();
+  final state = AppState(
+    storage: FileStorage(dir),
+    rates: RateSource(),
+    device: SystemDevice(),
+  );
+  runApp(WorthlyApp(state: state));
+  await state.init();
+}

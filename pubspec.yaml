@@ -1,0 +1,31 @@
+name: worthly
+description: "Open-source net worth logger for desktop and Android."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  archive: ^4.7.1
+  cryptography: ^2.9.0
+  file_picker: ^13.6.3
+  http: ^1.7.0
+  local_auth: ^3.0.3
+  path_provider: ^2.1.6
+  url_launcher: ^6.3.3
+  xml: ^7.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - LICENSE
+    - assets/icon/app_icon.png

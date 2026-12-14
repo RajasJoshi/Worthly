@@ -1,0 +1,1001 @@
+// Copyright 2026 The Worthly authors.
+// SPDX-License-Identifier: Apache-2.0
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../app_state.dart';
+import '../calc.dart';
+import '../currencies.dart';
+import '../model.dart';
+import '../money.dart';
+import '../rates.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+/// One editable item row.
+class _Row {
+  _Row({
+    String name = '',
+    String value = '',
+    this.currency = 'USD',
+    this.owed = false,
+  }) : name = TextEditingController(text: name),
+       value = TextEditingController(text: value);
+
+  factory _Row.from(Item i) => _Row(
+    name: i.name,
+    value: formatPlain(i.value),
+    currency: i.currency,
+    owed: i.owed,
+  );
+
+  final key = UniqueKey();
+  final TextEditingController name;
+  final TextEditingController value;
+  String currency;
+  bool owed;
+
+  bool get blank => name.text.trim().isEmpty && value.text.trim().isEmpty;
+  double? get amount => parseAmount(value.text);
+
+  Item? toItem() {
+    final v = amount;
+    if (name.text.trim().isEmpty || v == null || v < 0) return null;
+    return Item(
+      name: name.text.trim(),
+      currency: currency,
+      value: v,
+      owed: owed,
+    );
+  }
+
+  String get itemKey => '${name.text.trim().toLowerCase()}|$currency';
+
+  void dispose() {
+    name.dispose();
+    value.dispose();
+  }
+}
+
+enum _RateStatus { loading, ready, failed }
+
+/// New entry and Edit entry.
+class EntryPage extends StatefulWidget {
+  const EntryPage({super.key, this.existing});
+  final Entry? existing;
+
+  @override
+  State<EntryPage> createState() => _EntryPageState();
+}
+
+class _EntryPageState extends State<EntryPage> {
+  late AppState state;
+  late DateTime date;
+  late Rates rates;
+  var status = _RateStatus.ready;
+  final rows = <_Row>[];
+  String? error;
+  bool saving = false;
+  bool _started = false;
+
+  bool get editing => widget.existing != null;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    state = AppScope.read(context);
+    final e = widget.existing;
+    if (e != null) {
+      date = e.date;
+      rates = e.rates;
+      rows.addAll(e.items.map(_Row.from));
+    } else {
+      date = state.today;
+      rates = Rates(base: state.home);
+      final prev = state.entryBefore(date) ?? state.latest;
+      if (prev != null) {
+        rows.addAll(prev.items.map(_Row.from));
+      } else {
+        rows.add(_Row(currency: state.home));
+      }
+      _fetch();
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final r in rows) {
+      r.dispose();
+    }
+    super.dispose();
+  }
+
+  Entry? get previous {
+    final before = state.entryBefore(date);
+    if (before == null || before.id == widget.existing?.id) return before;
+    return before;
+  }
+
+  Future<void> _fetch() async {
+    setState(() => status = _RateStatus.loading);
+    try {
+      final fetched = await state.fetchRates(date);
+      if (!mounted) return;
+      setState(() {
+        rates = fetched;
+        status = _RateStatus.ready;
+      });
+    } on RateException {
+      if (!mounted) return;
+      setState(() => status = _RateStatus.failed);
+    }
+  }
+
+  List<Item> get items => [for (final r in rows) ?r.toItem()];
+
+  Set<String> get usedCurrencies => {for (final r in rows) r.currency};
+
+  Set<String> get missing => {
+    for (final c in usedCurrencies)
+      if (!rates.has(c) || !rates.has(state.home)) c,
+  }..remove(state.home);
+
+  Entry _draft() => Entry(
+    id: widget.existing?.id ?? newId(),
+    date: date,
+    rates: rates,
+    items: items,
+  );
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: date,
+      firstDate: DateTime(1970),
+      lastDate: state.today,
+      helpText: 'Date of this entry',
+    );
+    if (picked == null || dateOnly(picked) == date) return;
+    setState(() => date = dateOnly(picked));
+    if (!editing) _fetch();
+  }
+
+  void _remove(_Row r) {
+    final i = rows.indexOf(r);
+    setState(() => rows.removeAt(i));
+    final name = r.name.text.trim();
+    showSnack(
+      context,
+      name.isEmpty ? 'Removed the item' : 'Removed “$name”',
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () {
+          if (mounted) setState(() => rows.insert(i.clamp(0, rows.length), r));
+        },
+      ),
+    );
+  }
+
+  Future<void> _addOrEditOnPhone([_Row? row]) async {
+    final r = row ?? _Row(currency: state.home);
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => AppScope(
+        state: state,
+        child: _ItemSheet(row: r, isNew: row == null),
+      ),
+    );
+    if (saved == true && row == null) rows.add(r);
+    if (saved == null && row == null) r.dispose();
+    setState(() {});
+  }
+
+  Future<void> _editRates() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AppScope(
+        state: state,
+        child: _RatesDialog(
+          rates: rates,
+          home: state.home,
+          currencies: usedCurrencies,
+          onChanged: (r) => setState(() => rates = r),
+          onFetch: () async {
+            await _fetch();
+            return rates;
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _save() async {
+    for (final r in rows) {
+      if (r.blank) continue;
+      if (r.name.text.trim().isEmpty) {
+        setState(() => error = 'Give each item a name.');
+        return;
+      }
+      final v = r.amount;
+      if (v == null) {
+        setState(() => error = 'Enter a value for “${r.name.text.trim()}”.');
+        return;
+      }
+      if (v < 0) {
+        setState(
+          () => error =
+              'Enter “${r.name.text.trim()}” as a positive amount and tick “I owe this” for a debt.',
+        );
+        return;
+      }
+    }
+    final keys = <String>{};
+    for (final r in rows.where((r) => !r.blank)) {
+      if (!keys.add(r.itemKey)) {
+        setState(
+          () => error =
+              '“${r.name.text.trim()}” is listed twice in ${r.currency}. Give each item its own name.',
+        );
+        return;
+      }
+    }
+    setState(() {
+      error = null;
+      saving = true;
+    });
+    final err = await state.saveEntry(_draft());
+    if (!mounted) return;
+    setState(() => saving = false);
+    if (err != null) {
+      setState(() => error = err);
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _delete() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this entry?'),
+        content: Text(
+          'The entry for ${formatDate(date)} and its rates will be deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep it'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    await state.deleteEntry(widget.existing!.id);
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    AppScope.of(context); // rebuild when amounts are hidden or shown
+    final wide = isWide(context);
+    final c = context.colors;
+    final miss = missing;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(editing ? 'Edit entry' : 'New entry'),
+        actions: [
+          const HideButton(),
+          if (editing)
+            TextButton(
+              onPressed: _delete,
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+              ),
+              child: const Text('Delete entry'),
+            ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: PageBody(
+        maxWidth: 1100,
+        children: [
+          Row(
+            children: [
+              Text('Date', style: TextStyle(color: c.muted)),
+              const SizedBox(width: 12),
+              OutlinedButton.icon(
+                onPressed: _pickDate,
+                icon: const Icon(Icons.calendar_today, size: 16),
+                label: Text(formatDate(date)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _rateBar(miss),
+          if (editing)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'Changing this entry also updates the chart and the change shown for later entries.',
+                style: TextStyle(color: c.muted, fontSize: 13),
+              ),
+            ),
+          const SectionTitle('Items'),
+          if (wide) _wideTable() else _phoneList(),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: wide
+                  ? () => setState(() => rows.add(_Row(currency: state.home)))
+                  : _addOrEditOnPhone,
+              icon: const Icon(Icons.add),
+              label: const Text('Add item'),
+            ),
+          ),
+          const SizedBox(height: 16),
+          _totalBox(),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          const SizedBox(height: 16),
+          if (miss.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Without rates, the entry is saved but left off the chart.',
+                style: TextStyle(color: c.warning),
+              ),
+            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Cancel'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: saving || status == _RateStatus.loading
+                    ? null
+                    : _save,
+                child: Text(
+                  miss.isNotEmpty
+                      ? 'Save, add rates later'
+                      : editing
+                      ? 'Save changes'
+                      : 'Save entry',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _rateBar(Set<String> miss) {
+    final c = context.colors;
+    final home = state.home;
+    if (status == _RateStatus.loading) {
+      return Row(
+        children: [
+          const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            'Fetching rates for ${formatDate(date)}…',
+            style: TextStyle(color: c.muted),
+          ),
+        ],
+      );
+    }
+    final others = usedCurrencies.where((x) => x != home).toList()..sort();
+    if (status == _RateStatus.failed && miss.isNotEmpty) {
+      return Material(
+        color: c.warning.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+          child: Row(
+            children: [
+              Icon(Icons.cloud_off, color: c.warning, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('Could not fetch rates. Type them, or try again.'),
+              ),
+              TextButton(
+                onPressed: _editRates,
+                child: const Text('Type rates'),
+              ),
+              TextButton(onPressed: _fetch, child: const Text('Try again')),
+            ],
+          ),
+        ),
+      );
+    }
+    final parts = <String>[
+      for (final code in others)
+        if (rates.price(code, home) case final p?)
+          '${formatMoney(1, code, decimals: 0)} = ${formatMoney(p, home, decimals: p < 10 ? 4 : 2, fixed: true, indian: state.indian)}',
+    ];
+    final when = rates.manual
+        ? 'typed by you'
+        : rates.publishedOn == null
+        ? null
+        : 'published ${formatDate(rates.publishedOn!)}';
+    final text = others.isEmpty
+        ? 'All items are in $home, so no rates are needed.'
+        : 'Rates for ${others.length} ${others.length == 1 ? 'currency' : 'currencies'}'
+              '${parts.isEmpty ? '' : ' · ${parts.join(' · ')}'}'
+              '${when == null ? '' : ' · $when'}';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(text, style: TextStyle(color: c.muted, fontSize: 13)),
+            ),
+            if (others.isNotEmpty)
+              TextButton(
+                onPressed: _editRates,
+                child: const Text('Edit rates'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Item? _previousOf(_Row r) {
+    final p = previous;
+    if (p == null) return null;
+    for (final i in p.items) {
+      if (i.key == r.itemKey) return i;
+    }
+    return null;
+  }
+
+  Widget _wideTable() {
+    final c = context.colors;
+    final fmt = Fmt(state);
+    final head = TextStyle(
+      color: c.muted,
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(flex: 4, child: Text('Item', style: head)),
+                SizedBox(width: 110, child: Text('Currency', style: head)),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    'Previous',
+                    style: head,
+                    textAlign: TextAlign.right,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(flex: 3, child: Text('New value', style: head)),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    'Change',
+                    style: head,
+                    textAlign: TextAlign.right,
+                  ),
+                ),
+                SizedBox(
+                  width: 90,
+                  child: Text(
+                    'I owe this',
+                    style: head,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    'In ${state.home}',
+                    style: head,
+                    textAlign: TextAlign.right,
+                  ),
+                ),
+                const SizedBox(width: 40),
+              ],
+            ),
+            const Divider(),
+            for (final r in rows)
+              Padding(
+                key: r.key,
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 4,
+                      child: TextField(
+                        controller: r.name,
+                        decoration: const InputDecoration(hintText: 'Name'),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 102,
+                      child: CurrencyField(
+                        value: r.currency,
+                        dense: true,
+                        onChanged: (v) => setState(() => r.currency = v),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        switch (_previousOf(r)) {
+                          final p? => fmt.money(p.value, p.currency),
+                          null => '–',
+                        },
+                        textAlign: TextAlign.right,
+                        style: TextStyle(color: c.muted),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: r.value,
+                        obscureText: state.hidden,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                        ],
+                        decoration: const InputDecoration(hintText: '0'),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: _itemChange(r),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 90,
+                      child: Checkbox(
+                        value: r.owed,
+                        onChanged: (v) => setState(() => r.owed = v ?? false),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Text(_inHome(r), textAlign: TextAlign.right),
+                    ),
+                    SizedBox(
+                      width: 40,
+                      child: IconButton(
+                        tooltip: 'Remove',
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () => _remove(r),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _itemChange(_Row r) {
+    final p = _previousOf(r);
+    final v = r.amount;
+    if (p == null || v == null) return const Text('–');
+    final diff = (r.owed ? -v : v) - p.signedValue;
+    final state = this.state;
+    final c = context.colors;
+    if (state.hidden) return Text(mask, style: TextStyle(color: c.muted));
+    final color = diff == 0
+        ? c.muted
+        : diff > 0
+        ? c.gain
+        : c.loss;
+    return Text(
+      formatMoney(diff, r.currency, signed: true, indian: state.indian),
+      style: TextStyle(color: color),
+    );
+  }
+
+  String _inHome(_Row r) {
+    final v = r.amount;
+    if (v == null) return '–';
+    final h = rates.convert(r.owed ? -v : v, r.currency, state.home);
+    if (h == null) return 'No rate';
+    return Fmt(state).total(h);
+  }
+
+  Widget _phoneList() {
+    final c = context.colors;
+    final fmt = Fmt(state);
+    if (rows.isEmpty) {
+      return Text('No items yet.', style: TextStyle(color: c.muted));
+    }
+    return Card(
+      child: Column(
+        children: [
+          for (final r in rows) ...[
+            ListTile(
+              key: r.key,
+              title: Text(r.name.text.isEmpty ? 'Unnamed item' : r.name.text),
+              subtitle: Text(
+                [
+                  r.currency,
+                  if (_previousOf(r) case final p?)
+                    'was ${fmt.money(p.value, p.currency)}',
+                  if (r.owed) 'I owe this',
+                ].join(' · '),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    r.amount == null ? '–' : fmt.money(r.amount!, r.currency),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  IconButton(
+                    tooltip: 'Remove',
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: () => _remove(r),
+                  ),
+                ],
+              ),
+              onTap: () => _addOrEditOnPhone(r),
+            ),
+            if (r != rows.last) const Divider(),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _totalBox() {
+    final c = context.colors;
+    final home = state.home;
+    final draft = _draft();
+    final totals = entryTotals(draft, home);
+    final prev = previous;
+    final split = prev == null || totals == null
+        ? null
+        : changeBetween(prev, draft, home);
+    final fmt = Fmt(state);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Net worth in $home', style: TextStyle(color: c.muted)),
+                  Text(
+                    totals == null
+                        ? 'Needs rates'
+                        : fmt.total(totals.net, currency: home),
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (split != null)
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        Text('Balances', style: TextStyle(color: c.muted)),
+                        ChangeText(split.balances, currency: home),
+                        Text(
+                          '· Exchange rate',
+                          style: TextStyle(color: c.muted),
+                        ),
+                        ChangeText(split.rates, currency: home),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+            if (split != null)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    'Since ${formatDate(prev!.date)}',
+                    style: TextStyle(color: c.muted),
+                  ),
+                  ChangeText(
+                    split.total,
+                    currency: home,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The phone's "Add item" sheet.
+class _ItemSheet extends StatefulWidget {
+  const _ItemSheet({required this.row, required this.isNew});
+  final _Row row;
+  final bool isNew;
+
+  @override
+  State<_ItemSheet> createState() => _ItemSheetState();
+}
+
+class _ItemSheetState extends State<_ItemSheet> {
+  late final name = TextEditingController(text: widget.row.name.text);
+  late final value = TextEditingController(text: widget.row.value.text);
+  late String currency = widget.row.currency;
+  late bool owed = widget.row.owed;
+  String? error;
+
+  @override
+  void dispose() {
+    name.dispose();
+    value.dispose();
+    super.dispose();
+  }
+
+  void _done() {
+    final v = parseAmount(value.text);
+    if (name.text.trim().isEmpty) {
+      setState(() => error = 'Give the item a name.');
+      return;
+    }
+    if (v == null || v < 0) {
+      setState(() => error = 'Enter a value of zero or more.');
+      return;
+    }
+    widget.row
+      ..name.text = name.text.trim()
+      ..value.text = value.text.trim()
+      ..currency = currency
+      ..owed = owed;
+    Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        20 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.isNew ? 'Add item' : 'Edit item',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: name,
+            autofocus: widget.isNew,
+            decoration: const InputDecoration(labelText: 'Name'),
+          ),
+          const SizedBox(height: 12),
+          CurrencyField(
+            label: 'Currency',
+            value: currency,
+            onChanged: (v) => setState(() => currency = v),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: value,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Value'),
+          ),
+          const SizedBox(height: 4),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('I owe this'),
+            subtitle: Text(
+              'A loan, mortgage or card. It is subtracted from your total.',
+              style: TextStyle(color: c.muted),
+            ),
+            value: owed,
+            onChanged: (v) => setState(() => owed = v),
+          ),
+          if (error != null)
+            Text(
+              error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: _done,
+            child: Text(widget.isNew ? 'Add' : 'Done'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shows and lets the user type the rates of an entry, as the price of one
+/// unit of each currency in the home currency.
+class _RatesDialog extends StatefulWidget {
+  const _RatesDialog({
+    required this.rates,
+    required this.home,
+    required this.currencies,
+    required this.onChanged,
+    required this.onFetch,
+  });
+
+  final Rates rates;
+  final String home;
+  final Set<String> currencies;
+  final ValueChanged<Rates> onChanged;
+  final Future<Rates> Function() onFetch;
+
+  @override
+  State<_RatesDialog> createState() => _RatesDialogState();
+}
+
+class _RatesDialogState extends State<_RatesDialog> {
+  late Rates rates = widget.rates;
+  final controllers = <String, TextEditingController>{};
+  bool fetching = false;
+
+  List<String> get codes =>
+      (widget.currencies.where((c) => c != widget.home).toList()..sort());
+
+  @override
+  void initState() {
+    super.initState();
+    _fill();
+  }
+
+  void _fill() {
+    for (final code in codes) {
+      final p = rates.price(code, widget.home);
+      (controllers[code] ??= TextEditingController()).text = p == null
+          ? ''
+          : formatPlain(double.parse(p.toStringAsPrecision(6)));
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in controllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _apply() {
+    var r = rates;
+    // Typed rates are kept with the home currency as their base.
+    if (r.base != widget.home) {
+      final homeUnit = r.unit(widget.home);
+      r = Rates(
+        base: widget.home,
+        values: {
+          if (homeUnit != null)
+            for (final e in r.values.entries) e.key: e.value / homeUnit,
+        }..remove(widget.home),
+        publishedOn: r.publishedOn,
+        manual: r.manual,
+      );
+    }
+    for (final code in codes) {
+      final v = parseAmount(controllers[code]!.text);
+      final old = r.price(code, widget.home);
+      if (v != null && v > 0 && (old == null || (old - v).abs() > old * 1e-6)) {
+        r = r.withValue(code, v);
+      }
+    }
+    widget.onChanged(r);
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return AlertDialog(
+      title: Text(
+        'Rates for ${codes.length} ${codes.length == 1 ? 'currency' : 'currencies'}',
+      ),
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'The value of one unit in ${widget.home}. Rates come from '
+                'the European Central Bank, through Frankfurter.',
+                style: TextStyle(color: c.muted, fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              for (final code in codes)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: TextField(
+                    controller: controllers[code],
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: '1 $code in ${widget.home}',
+                      prefixText: '${currencyOf(widget.home).symbol} ',
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: fetching
+              ? null
+              : () async {
+                  setState(() => fetching = true);
+                  final r = await widget.onFetch();
+                  if (!mounted) return;
+                  setState(() {
+                    rates = r;
+                    fetching = false;
+                    _fill();
+                  });
+                },
+          child: Text(fetching ? 'Fetching…' : 'Fetch again'),
+        ),
+        FilledButton(onPressed: _apply, child: const Text('Done')),
+      ],
+    );
+  }
+}

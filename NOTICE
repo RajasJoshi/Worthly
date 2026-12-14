@@ -1,0 +1,11 @@
+Worthly
+Copyright 2026 The Worthly authors.
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Exchange rates are the European Central Bank's euro foreign exchange
+reference rates, obtained through the Frankfurter API (https://frankfurter.dev).
+
+Third-party Dart and Flutter packages are listed in pubspec.yaml and
+pubspec.lock; their licences are shown in the app under
+Settings > About > Open-source licences.

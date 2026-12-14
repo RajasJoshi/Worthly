@@ -1,0 +1,337 @@
+// Copyright 2026 The Worthly authors.
+// SPDX-License-Identifier: Apache-2.0
+
+/// Data model: a log of dated entries. Each entry lists the items the user
+/// owns or owes on that date, with the exchange rates used for that date.
+library;
+
+/// One thing the user owns or owes, as recorded in one entry.
+class Item {
+  const Item({
+    required this.name,
+    required this.currency,
+    required this.value,
+    this.owed = false,
+  });
+
+  final String name;
+
+  /// ISO 4217 code, such as `USD` or `INR`.
+  final String currency;
+
+  /// Amount in [currency]. Always zero or more; [owed] decides the sign.
+  final double value;
+
+  /// True for a loan, mortgage or card balance, which is subtracted.
+  final bool owed;
+
+  /// The value with its sign: negative when owed.
+  double get signedValue => owed ? -value : value;
+
+  /// Matches the same item across entries.
+  String get key => '${name.trim().toLowerCase()}|$currency';
+
+  Item copyWith({String? name, String? currency, double? value, bool? owed}) =>
+      Item(
+        name: name ?? this.name,
+        currency: currency ?? this.currency,
+        value: value ?? this.value,
+        owed: owed ?? this.owed,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'currency': currency,
+    'value': value,
+    if (owed) 'owed': true,
+  };
+
+  factory Item.fromJson(Map<String, dynamic> j) => Item(
+    name: j['name'] as String,
+    currency: j['currency'] as String,
+    value: (j['value'] as num).toDouble(),
+    owed: j['owed'] as bool? ?? false,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is Item &&
+      other.name == name &&
+      other.currency == currency &&
+      other.value == value &&
+      other.owed == owed;
+
+  @override
+  int get hashCode => Object.hash(name, currency, value, owed);
+}
+
+/// Exchange rates saved with an entry.
+///
+/// [values] maps a currency code to what one unit of it is worth in [base].
+/// The base itself is always 1 and need not be listed.
+class Rates {
+  const Rates({
+    required this.base,
+    this.values = const {},
+    this.publishedOn,
+    this.manual = false,
+  });
+
+  final String base;
+  final Map<String, double> values;
+
+  /// The date the source published these rates, which can be earlier than
+  /// the entry's date (weekends, holidays). Null for typed rates.
+  final DateTime? publishedOn;
+
+  /// True if the user typed or changed any rate.
+  final bool manual;
+
+  /// Value of one unit of [code] in [base], or null if unknown.
+  double? unit(String code) => code == base ? 1 : values[code];
+
+  bool has(String code) => unit(code) != null;
+
+  /// Converts [amount] from [from] to [to], or null if a rate is missing.
+  double? convert(double amount, String from, String to) {
+    if (from == to) return amount;
+    final f = unit(from);
+    final t = unit(to);
+    if (f == null || t == null || t == 0) return null;
+    return amount * f / t;
+  }
+
+  /// How many [quote] units one unit of [code] is worth, for display
+  /// (for example €1 = $1.08).
+  double? price(String code, String quote) => convert(1, code, quote);
+
+  Rates withValue(String code, double unitInBase) => Rates(
+    base: base,
+    values: {...values, code: unitInBase},
+    publishedOn: publishedOn,
+    manual: true,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'base': base,
+    'values': values,
+    if (publishedOn != null) 'publishedOn': formatIsoDate(publishedOn!),
+    if (manual) 'manual': true,
+  };
+
+  factory Rates.fromJson(Map<String, dynamic> j) => Rates(
+    base: j['base'] as String,
+    values: {
+      for (final e in (j['values'] as Map<String, dynamic>? ?? {}).entries)
+        e.key: (e.value as num).toDouble(),
+    },
+    publishedOn: j['publishedOn'] == null
+        ? null
+        : DateTime.parse(j['publishedOn'] as String),
+    manual: j['manual'] as bool? ?? false,
+  );
+}
+
+/// Everything recorded for one date.
+class Entry {
+  Entry({
+    required this.id,
+    required DateTime date,
+    required this.rates,
+    required this.items,
+  }) : date = dateOnly(date);
+
+  final String id;
+  final DateTime date;
+  final Rates rates;
+  final List<Item> items;
+
+  /// Currencies used by this entry's items.
+  Set<String> get currencies => {for (final i in items) i.currency};
+
+  /// Currencies whose rate is still unknown, given the currency to show.
+  Set<String> missingRates(String view) => {
+    for (final c in {...currencies, view})
+      if (!rates.has(c)) c,
+  };
+
+  Entry copyWith({DateTime? date, Rates? rates, List<Item>? items}) => Entry(
+    id: id,
+    date: date ?? this.date,
+    rates: rates ?? this.rates,
+    items: items ?? this.items,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'date': formatIsoDate(date),
+    'rates': rates.toJson(),
+    'items': [for (final i in items) i.toJson()],
+  };
+
+  factory Entry.fromJson(Map<String, dynamic> j) => Entry(
+    id: j['id'] as String,
+    date: DateTime.parse(j['date'] as String),
+    rates: Rates.fromJson(j['rates'] as Map<String, dynamic>),
+    items: [
+      for (final i in j['items'] as List)
+        Item.fromJson(i as Map<String, dynamic>),
+    ],
+  );
+}
+
+enum Appearance { system, light, dark }
+
+class Settings {
+  const Settings({
+    this.homeCurrency,
+    this.indianGrouping = true,
+    this.appearance = Appearance.system,
+    this.monthlyReminder = true,
+    this.lockApp = false,
+    this.hideOnOpen = false,
+    this.passwordBackups = true,
+    this.lastBackupAt,
+  });
+
+  /// Null until the user finishes the welcome screen.
+  final String? homeCurrency;
+
+  /// Group rupee amounts the Indian way (₹2,50,000).
+  final bool indianGrouping;
+  final Appearance appearance;
+  final bool monthlyReminder;
+  final bool lockApp;
+  final bool hideOnOpen;
+  final bool passwordBackups;
+  final DateTime? lastBackupAt;
+
+  Settings copyWith({
+    String? homeCurrency,
+    bool? indianGrouping,
+    Appearance? appearance,
+    bool? monthlyReminder,
+    bool? lockApp,
+    bool? hideOnOpen,
+    bool? passwordBackups,
+    DateTime? lastBackupAt,
+  }) => Settings(
+    homeCurrency: homeCurrency ?? this.homeCurrency,
+    indianGrouping: indianGrouping ?? this.indianGrouping,
+    appearance: appearance ?? this.appearance,
+    monthlyReminder: monthlyReminder ?? this.monthlyReminder,
+    lockApp: lockApp ?? this.lockApp,
+    hideOnOpen: hideOnOpen ?? this.hideOnOpen,
+    passwordBackups: passwordBackups ?? this.passwordBackups,
+    lastBackupAt: lastBackupAt ?? this.lastBackupAt,
+  );
+
+  Map<String, dynamic> toJson() => {
+    if (homeCurrency != null) 'homeCurrency': homeCurrency,
+    'indianGrouping': indianGrouping,
+    'appearance': appearance.name,
+    'monthlyReminder': monthlyReminder,
+    'lockApp': lockApp,
+    'hideOnOpen': hideOnOpen,
+    'passwordBackups': passwordBackups,
+    if (lastBackupAt != null)
+      'lastBackupAt': lastBackupAt!.toUtc().toIso8601String(),
+  };
+
+  factory Settings.fromJson(Map<String, dynamic> j) => Settings(
+    homeCurrency: j['homeCurrency'] as String?,
+    indianGrouping: j['indianGrouping'] as bool? ?? true,
+    appearance: Appearance.values.firstWhere(
+      (a) => a.name == j['appearance'],
+      orElse: () => Appearance.system,
+    ),
+    monthlyReminder: j['monthlyReminder'] as bool? ?? true,
+    lockApp: j['lockApp'] as bool? ?? false,
+    hideOnOpen: j['hideOnOpen'] as bool? ?? false,
+    passwordBackups: j['passwordBackups'] as bool? ?? true,
+    lastBackupAt: j['lastBackupAt'] == null
+        ? null
+        : DateTime.parse(j['lastBackupAt'] as String).toLocal(),
+  );
+}
+
+/// Everything the app stores.
+class AppData {
+  AppData({
+    this.settings = const Settings(),
+    List<Entry>? entries,
+    this.changedAt,
+  }) : entries = sortEntries(entries ?? const []);
+
+  static const formatVersion = 1;
+
+  final Settings settings;
+
+  /// Oldest first.
+  final List<Entry> entries;
+
+  /// When an entry was last added, changed or deleted.
+  final DateTime? changedAt;
+
+  /// True if entries changed after the last backup file was saved.
+  bool get needsBackup =>
+      changedAt != null &&
+      (settings.lastBackupAt == null ||
+          changedAt!.isAfter(settings.lastBackupAt!));
+
+  AppData copyWith({
+    Settings? settings,
+    List<Entry>? entries,
+    DateTime? changedAt,
+  }) => AppData(
+    settings: settings ?? this.settings,
+    entries: entries ?? this.entries,
+    changedAt: changedAt ?? this.changedAt,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'format': 'worthly',
+    'version': formatVersion,
+    'settings': settings.toJson(),
+    if (changedAt != null) 'changedAt': changedAt!.toUtc().toIso8601String(),
+    'entries': [for (final e in entries) e.toJson()],
+  };
+
+  factory AppData.fromJson(Map<String, dynamic> j) {
+    final v = j['version'];
+    if (v is! int) throw const FormatException('Not an Worthly file.');
+    if (v > formatVersion) {
+      throw const FormatException(
+        'This file was made by a newer version of the app.',
+      );
+    }
+    return AppData(
+      settings: Settings.fromJson(
+        j['settings'] as Map<String, dynamic>? ?? const {},
+      ),
+      changedAt: j['changedAt'] == null
+          ? null
+          : DateTime.parse(j['changedAt'] as String).toLocal(),
+      entries: [
+        for (final e in j['entries'] as List? ?? const [])
+          Entry.fromJson(e as Map<String, dynamic>),
+      ],
+    );
+  }
+}
+
+List<Entry> sortEntries(Iterable<Entry> entries) =>
+    List.unmodifiable([...entries]..sort((a, b) => a.date.compareTo(b.date)));
+
+DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+String formatIsoDate(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+String newId() {
+  final now = DateTime.now().microsecondsSinceEpoch;
+  _idCounter = (_idCounter + 1) % 100000;
+  return '${now.toRadixString(36)}-${_idCounter.toRadixString(36)}';
+}
+
+int _idCounter = 0;

@@ -1,0 +1,99 @@
+# Worthly
+
+A free, open-source net worth logger for **Windows, macOS, Linux and Android**.
+
+Once in a while, record each thing you own or owe, in its own currency.
+Worthly converts everything to your home currency at that day's exchange
+rates and shows how your net worth changed, split into what came from your
+balances (money in, out and market moves) and what came from exchange rates.
+
+- Any of 30 major currencies, with rates from the European Central Bank
+- Net worth chart, history of entries and a breakdown by currency
+- "Show in" any currency without changing your home currency
+- Indian (₹2,50,000) or international (₹250,000) grouping for rupees
+- Import from a spreadsheet (.xlsx or CSV) and export to CSV
+- Backup files, optionally protected with a password
+- Optional app lock with the device PIN or fingerprint, and hidden amounts
+- Light and dark themes
+
+![The Log screen on Linux, with example data](docs/screenshots/desktop-log.png)
+
+Source code: <https://github.com/RajasJoshi/worthly> ·
+Report a problem: <https://github.com/RajasJoshi/worthly/issues>
+
+## Privacy
+
+There is no account and no server. Your entries stay in one file on your
+device. The only network request the app makes is to
+[Frankfurter](https://frankfurter.dev) for exchange rates; it sends a date
+and a currency code, nothing else. See [PRIVACY.md](PRIVACY.md).
+
+The app does not sync. To keep a copy elsewhere, use **Settings → Save a
+backup file** and upload the file to the cloud drive of your choice (for
+example Proton Drive). To move to a new device, install the app there and
+choose **Restore from a backup**.
+
+## Building from source
+
+You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or
+later (Dart 3.14).
+
+```sh
+flutter pub get
+flutter test            # unit and widget tests
+flutter run -d linux    # or windows, macos, or an Android device
+```
+
+Release builds:
+
+```sh
+flutter build apk --release        # Android APK
+flutter build appbundle --release  # Android App Bundle, for Google Play
+flutter build linux --release
+flutter build windows --release    # on Windows
+flutter build macos --release      # on macOS
+```
+
+Linux needs GTK 3 development files (on Debian or Ubuntu:
+`sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev`).
+
+Publishing a release, signing and app store notes are in
+[docs/RELEASING.md](docs/RELEASING.md).
+
+## How it works
+
+| Part | Where |
+| --- | --- |
+| Data model and JSON format | `lib/src/model.dart` |
+| Totals, change split, breakdown | `lib/src/calc.dart` |
+| Exchange rates (Frankfurter) | `lib/src/rates.dart` |
+| Backup files and encryption | `lib/src/backup.dart` |
+| Spreadsheet import, CSV export | `lib/src/import.dart`, `lib/src/xlsx.dart`, `lib/src/csv.dart` |
+| Saving on the device | `lib/src/storage.dart` |
+| App state | `lib/src/app_state.dart` |
+| Screens | `lib/src/ui/` |
+
+**Change split.** Between two entries, the balance part values both entries'
+items at the *earlier* entry's rates, so it shows what changed if rates had
+stood still. The rest of the change is put down to exchange rates.
+
+**Backups.** A backup is the app's JSON data. With a password, it is
+encrypted with AES-256-GCM using a key derived by PBKDF2-HMAC-SHA512
+(210,000 iterations, random salt). A forgotten password cannot be recovered.
+
+**State.** The app uses Flutter's built-in `ChangeNotifier`; there is no
+state-management package. Every change is written at once, to a temporary
+file that then replaces the data file.
+
+## Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md)
+and the [Code of Conduct](CODE_OF_CONDUCT.md). To report a security problem,
+see [SECURITY.md](SECURITY.md).
+
+## Licence
+
+Copyright 2026 The Worthly authors.
+
+Licensed under the [Apache License, Version 2.0](LICENSE). Exchange rates
+are the European Central Bank's reference rates, served by Frankfurter.

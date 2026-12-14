@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Worthly
+GenericName=Net worth tracker
+Comment=Record what you own and owe, in any major currency
+Exec=worthly
+Icon=io.github.rajasjoshi.worthly
+Categories=Office;Finance;
+Terminal=false
+StartupWMClass=io.github.rajasjoshi.worthly
