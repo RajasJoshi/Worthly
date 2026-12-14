@@ -184,7 +184,16 @@ String _row(int r, List<Object?> cells, {bool header = false}) {
           d.month,
           d.day,
         ).difference(DateTime.utc(1899, 12, 30)).inDays;
-        b.write('<c r="$ref" s="$_dateStyle"><v>$days</v></c>');
+        if (days >= 20000 && days <= 80000) {
+          b.write('<c r="$ref" s="$_dateStyle"><v>$days</v></c>');
+        } else {
+          // parseDate reads day numbers only from 1954 to 2119, and Excel
+          // shows days before March 1900 one day off, so other dates are
+          // written as text such as 1950-06-30.
+          b.write(
+            '<c r="$ref" t="inlineStr"><is><t>${formatIsoDate(d)}</t></is></c>',
+          );
+        }
       case final double v:
         final style = i == last ? ' s="$_centsStyle"' : '';
         b.write('<c r="$ref"$style><v>${plainNumber(v)}</v></c>');
@@ -207,13 +216,20 @@ String _columnName(int index) {
   return s;
 }
 
-/// Escapes XML and drops characters XML can't hold.
+/// Escapes XML and drops characters XML 1.0 can't hold: control
+/// characters, U+FFFE, U+FFFF and unpaired surrogates.
 String _escape(String s) => s
-    .replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '')
+    .replaceAll(_notXml, '')
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
+
+final _notXml = RegExp(
+  r'[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]'
+  r'|[\uD800-\uDBFF](?![\uDC00-\uDFFF])'
+  r'|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]',
+);
 
 const _contentTypes =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'

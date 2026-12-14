@@ -230,6 +230,14 @@ void main() {
         Item(name: 'Odd cents', currency: 'EUR', value: 0.123456789),
         Item(name: 'Huge', currency: 'JPY', value: 1.5e21),
       ]),
+      // Dates Excel can't show right, or Worthly doesn't read as day
+      // numbers.
+      entry(DateTime(1950, 6, 30), const [
+        Item(name: 'Old', currency: 'USD', value: 1),
+      ]),
+      entry(DateTime(1899, 5, 1), const [
+        Item(name: 'Older', currency: 'USD', value: 2),
+      ]),
     ],
   );
 
@@ -240,7 +248,7 @@ void main() {
     test('$name imports back with the same items and dates', () {
       final data = exportSample();
       final t = readTable(name, bytes(data));
-      expect(t.rows.length, 7);
+      expect(t.rows.length, 9);
       final m = guessMapping(
         t.headers,
         homeCurrency: 'USD',
@@ -277,19 +285,40 @@ void main() {
       'I owe this',
       'Value in USD',
     ]);
+    List<String> row(String name) => rows.firstWhere((r) => r[1] == name);
     // A date serial, not text.
-    expect(rows[1][0], '46023');
-    expect(rows[1][5], '10.25');
-    expect(rows[1][7], '11.07');
+    expect(row('Cash, wallet')[0], '46023');
+    expect(row('Cash, wallet')[5], '10.25');
+    expect(row('Cash, wallet')[7], '11.07');
     // Names are kept as written: inline strings are never formulas.
-    expect(rows[2][1], '=HYPERLINK("x") & <b>');
-    expect(rows[3][3], 'Fixed deposit (India)');
+    expect(row('=HYPERLINK("x") & <b>')[2], 'Credit cards');
+    expect(row('SBI FD')[3], 'Fixed deposit (India)');
     // No rate: the value in USD is left empty.
-    expect(rows[4].length, 7);
+    expect(row('Vanguard ISA').length, 7);
     // Every digit, and never exponent notation.
-    expect(rows[5][5], '0.000000012345678912');
-    expect(rows[6][5], '0.123456789');
-    expect(rows[7][5], '1500000000000000000000');
+    expect(row('Dust')[5], '0.000000012345678912');
+    expect(row('Odd cents')[5], '0.123456789');
+    expect(row('Huge')[5], '1500000000000000000000');
+    // Dates outside the day numbers Worthly reads are written as text.
+    expect(row('Old')[0], '1950-06-30');
+    expect(row('Older')[0], '1899-05-01');
+  });
+
+  test('xlsx export drops characters XML cannot hold', () {
+    final data = AppData(
+      settings: const Settings(homeCurrency: 'USD'),
+      entries: [
+        entry(DateTime(2026, 1, 1), const [
+          Item(
+            name: 'a\u0001b\uFFFEc\uFFFFd\uD800e\uDC00f😀',
+            currency: 'USD',
+            value: 1,
+          ),
+        ]),
+      ],
+    );
+    final rows = readXlsx(xlsxBytes(data));
+    expect(rows[1][1], 'abcdef😀');
   });
 
   test('plainNumber never uses exponent notation', () {
