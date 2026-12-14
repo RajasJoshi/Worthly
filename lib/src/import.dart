@@ -54,6 +54,8 @@ class ImportMapping {
     this.date = -1,
     this.fixedDate,
     this.owed = -1,
+    this.type = -1,
+    this.kind = -1,
   });
 
   final int name;
@@ -64,6 +66,13 @@ class ImportMapping {
   final DateTime? fixedDate;
   final int owed;
 
+  /// The column with each item's type, such as "Stocks" or "Home loan".
+  final int type;
+
+  /// The column with each item's account type, such as "Fixed deposit" or
+  /// "Cash ISA".
+  final int kind;
+
   ImportMapping copyWith({
     int? name,
     int? value,
@@ -72,6 +81,8 @@ class ImportMapping {
     int? date,
     DateTime? fixedDate,
     int? owed,
+    int? type,
+    int? kind,
   }) => ImportMapping(
     name: name ?? this.name,
     value: value ?? this.value,
@@ -80,6 +91,8 @@ class ImportMapping {
     date: date ?? this.date,
     fixedDate: fixedDate ?? this.fixedDate,
     owed: owed ?? this.owed,
+    type: type ?? this.type,
+    kind: kind ?? this.kind,
   );
 }
 
@@ -89,10 +102,13 @@ ImportMapping guessMapping(
   required String homeCurrency,
   required DateTime today,
 }) {
-  int find(List<String> words) {
+  int find(List<String> words, {Set<int> skip = const {}}) {
     for (final w in words) {
-      final i = headers.indexWhere((h) => h.toLowerCase().contains(w));
-      if (i >= 0) return i;
+      for (var i = 0; i < headers.length; i++) {
+        if (!skip.contains(i) && headers[i].toLowerCase().contains(w)) {
+          return i;
+        }
+      }
     }
     return -1;
   }
@@ -101,6 +117,11 @@ ImportMapping guessMapping(
   final currency = find(['currency', 'ccy', 'cur']);
   final date = find(['date', 'as of', 'day']);
   final owed = find(['owe', 'debt', 'liabil', 'loan']);
+  final kind = find(
+    ['account type', 'scheme', 'product', 'wrapper'],
+    skip: {name},
+  );
+  final type = find(['type', 'class', 'category', 'kind'], skip: {name, kind});
   var value = find(['value', 'amount', 'balance', 'total']);
   if (value == owed) value = -1;
   return ImportMapping(
@@ -111,6 +132,8 @@ ImportMapping guessMapping(
     date: date,
     fixedDate: dateOnly(today),
     owed: owed,
+    type: type,
+    kind: kind,
   );
 }
 
@@ -149,7 +172,10 @@ class ImportCheck {
 }
 
 /// Checks each row against [m]. A row needs a name, a number and a known
-/// currency. A negative value is read as something owed. Dates that
+/// currency. A negative value, a yes in the owed column or a debt type
+/// (such as "Mortgage") is read as something owed. The account type column
+/// is read first, then the type column; a type the app doesn't recognise
+/// is read as "Other assets" or "Other debts". Dates that
 /// already have an entry in [existing] are left out, so an import never
 /// changes an entry.
 ImportCheck checkImport(
@@ -177,10 +203,23 @@ ImportCheck checkImport(
       continue;
     }
     final owed = value < 0 || (m.owed >= 0 && _truthy(t.cell(row, m.owed)));
+    ParsedType? read(int col) =>
+        col < 0 ? null : parseType(t.cell(row, col), currency: currency);
+    final fromKind = read(m.kind);
+    final fromType = read(m.type);
+    final kind = fromKind?.kind ?? fromType?.kind;
+    final named = kind?.type ?? fromKind?.type ?? fromType?.type;
+    final fits = named != null && (named.owed || !owed);
     ok.add(
       ImportRow(
         dateOnly(date),
-        Item(name: name, currency: currency, value: value.abs(), owed: owed),
+        Item(
+          name: name,
+          currency: currency,
+          value: value.abs(),
+          type: fits ? named : AssetClass.fallback(owed: owed),
+          kind: fits ? kind : null,
+        ),
       ),
     );
   }

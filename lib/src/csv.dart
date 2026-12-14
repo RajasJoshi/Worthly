@@ -24,7 +24,9 @@ String _cell(String s) {
 Uint8List csvBytes(AppData data) {
   final home = data.settings.homeCurrency ?? 'USD';
   final b = StringBuffer()
-    ..write('Date,Item,Currency,Value,I owe this,Value in $home\r\n');
+    ..write(
+      'Date,Item,Type,Account type,Currency,Value,I owe this,Value in $home\r\n',
+    );
   for (final e in data.entries) {
     for (final i in e.items) {
       final inHome = e.rates.convert(i.value, i.currency, home);
@@ -32,6 +34,8 @@ Uint8List csvBytes(AppData data) {
         [
           formatIsoDate(e.date),
           _cell(i.name),
+          _cell(i.type.label),
+          _cell(i.kind?.fullLabel ?? ''),
           i.currency,
           formatPlain(i.value),
           i.owed ? 'yes' : 'no',

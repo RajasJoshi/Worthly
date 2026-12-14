@@ -14,7 +14,12 @@ void main() {
     settings: const Settings(homeCurrency: 'EUR'),
     entries: [
       entry(DateTime(2026, 3, 1), const [
-        Item(name: 'Flat', currency: 'EUR', value: 250000),
+        Item(
+          name: 'Flat',
+          currency: 'EUR',
+          value: 250000,
+          type: AssetClass.property,
+        ),
       ]),
     ],
   );
@@ -24,6 +29,7 @@ void main() {
     expect(isEncrypted(bytes), isFalse);
     final back = await decodeBackup(bytes);
     expect(back.entries.single.items.single.name, 'Flat');
+    expect(back.entries.single.items.single.type, AssetClass.property);
   });
 
   test('encrypted backups need the right password', () async {
@@ -37,6 +43,7 @@ void main() {
 
     final back = await decodeBackup(bytes, password: 'correct horse');
     expect(back.settings.homeCurrency, 'EUR');
+    expect(back.entries.single.items.single.type, AssetClass.property);
 
     await expectLater(
       decodeBackup(bytes, password: 'wrong'),

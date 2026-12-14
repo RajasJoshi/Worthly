@@ -126,12 +126,185 @@ void main() {
     expect(rows.first, [
       'Date',
       'Item',
+      'Type',
+      'Account type',
       'Currency',
       'Value',
       'I owe this',
       'Value in USD',
     ]);
-    expect(rows[1], ['2026-01-01', 'Cash, wallet', 'EUR', '10', 'no', '10.80']);
+    expect(rows[1], [
+      '2026-01-01',
+      'Cash, wallet',
+      'Other assets',
+      '',
+      'EUR',
+      '10',
+      'no',
+      '10.80',
+    ]);
     expect(rows[2][1], "'=HYPERLINK(\"x\")");
+    expect(rows[2][2], 'Other debts');
+  });
+
+  test('csv export and import keep each item\'s type', () {
+    final data = AppData(
+      settings: const Settings(homeCurrency: 'USD'),
+      entries: [
+        entry(DateTime(2026, 1, 1), [
+          Item(
+            name: 'Index fund',
+            currency: 'USD',
+            value: 100,
+            type: AssetClass.stocks,
+          ),
+          Item(
+            name: 'Home loan',
+            currency: 'USD',
+            value: 50,
+            type: AssetClass.mortgage,
+          ),
+          Item(name: 'Misc', currency: 'USD', value: 5),
+          Item.ofKind(
+            name: 'SBI FD',
+            currency: 'INR',
+            value: 100000,
+            kind: AccountKind.fromId('in-fd')!,
+          ),
+          Item.ofKind(
+            name: 'Vanguard',
+            currency: 'GBP',
+            value: 20000,
+            kind: AccountKind.fromId('uk-ss-isa')!,
+          ),
+        ]),
+      ],
+    );
+    final t = readTable('export.csv', csvBytes(data));
+    expect(t.rows[3][3], 'Fixed deposit (India)');
+    final m = guessMapping(
+      t.headers,
+      homeCurrency: 'USD',
+      today: DateTime(2026, 12, 14),
+    );
+    expect(m.name, 1);
+    expect(m.type, 2);
+    expect(m.kind, 3);
+    expect(m.currency, 4);
+    expect(m.value, 5);
+    final items = checkImport(t, m).rows.map((r) => r.item).toList();
+    expect(items, data.entries.single.items);
+  });
+
+  test('import reads types from common words', () {
+    final t = ImportTable(
+      ['Name', 'Value', 'Category'],
+      [
+        ['HDFC', '10', 'Fixed deposit'],
+        ['PPF', '10', 'PPF'],
+        ['Zerodha', '10', 'Mutual funds'],
+        ['SGB', '10', 'Gold'],
+        ['Flat', '10', 'Real estate'],
+        ['Car', '10', 'Car loan'],
+        ['House', '10', 'Home loan'],
+        ['Amex', '10', 'Credit card'],
+        ['BTC', '10', 'bitcoin'],
+        ['Thing', '10', 'Collectibles'],
+        ['Thing 2', '-10', 'Collectibles'],
+        ['Owed fund', '-10', 'Stocks'],
+        ['Blank', '10', ''],
+      ],
+    );
+    final m = guessMapping(
+      t.headers,
+      homeCurrency: 'USD',
+      today: DateTime(2026, 12, 14),
+    );
+    expect(m.type, 2);
+    final types = [for (final r in checkImport(t, m).rows) r.item.type];
+    expect(types, [
+      AssetClass.cash,
+      AssetClass.retirement,
+      AssetClass.stocks,
+      AssetClass.metals,
+      AssetClass.property,
+      AssetClass.loan,
+      AssetClass.mortgage,
+      AssetClass.card,
+      AssetClass.crypto,
+      AssetClass.otherAsset,
+      AssetClass.otherDebt,
+      // A negative value is owed, so an asset type can't hold.
+      AssetClass.otherDebt,
+      AssetClass.otherAsset,
+    ]);
+  });
+
+  test('import reads account types, by the currency\'s country', () {
+    final t = ImportTable(
+      ['Name', 'Currency', 'Value', 'Category'],
+      [
+        ['SBI', 'INR', '10', 'FD'],
+        ['Zerodha Coin', 'INR', '10', 'Mutual fund'],
+        ['Vanguard', 'USD', '10', 'Mutual fund'],
+        ['ISA', 'GBP', '10', 'Cash ISA'],
+        ['ISA 2', 'GBP', '10', 'S&S ISA'],
+        ['Fidelity', 'USD', '10', 'Roth IRA'],
+        ['Work', 'USD', '10', '401(k)'],
+        ['EPF', 'USD', '10', 'EPF (India)'],
+        ['EPF 2', 'INR', '10', 'Provident fund'],
+      ],
+    );
+    final m = guessMapping(
+      t.headers,
+      homeCurrency: 'INR',
+      today: DateTime(2026, 12, 14),
+    );
+    final items = [for (final r in checkImport(t, m).rows) r.item];
+    expect(
+      [for (final i in items) i.kind?.id],
+      [
+        'in-fd',
+        'in-mf',
+        null,
+        'uk-cash-isa',
+        'uk-ss-isa',
+        'us-roth-ira',
+        'us-401k',
+        'in-epf',
+        null,
+      ],
+    );
+    expect(items[2].type, AssetClass.stocks);
+    expect(items.last.type, AssetClass.retirement);
+  });
+
+  test('a debt type makes a row owed without an owed column', () {
+    final t = ImportTable(
+      ['Name', 'Value', 'Type'],
+      [
+        ['Mortgage', '1000', 'Mortgage'],
+      ],
+    );
+    final m = guessMapping(
+      t.headers,
+      homeCurrency: 'USD',
+      today: DateTime(2026, 12, 14),
+    );
+    final item = checkImport(t, m).rows.single.item;
+    expect(item.owed, isTrue);
+    expect(item.value, 1000);
+  });
+
+  test('without a type column, imported items get Other', () {
+    final t = readTable('net.xlsx', makeXlsx());
+    final m = guessMapping(
+      t.headers,
+      homeCurrency: 'USD',
+      today: DateTime(2026, 12, 14),
+    );
+    expect(m.type, -1);
+    final types = [for (final r in checkImport(t, m).rows) r.item.type];
+    expect(types, [AssetClass.otherAsset, AssetClass.otherDebt]);
   });
 }

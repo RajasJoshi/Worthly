@@ -1,7 +1,8 @@
 // Copyright 2026 The Worthly authors.
 // SPDX-License-Identifier: Apache-2.0
 
-/// Totals, the change between entries and the breakdown by currency.
+/// Totals, the change between entries and the breakdown by currency and
+/// by type.
 library;
 
 import 'model.dart';
@@ -120,9 +121,49 @@ class ItemShare {
   final double share;
 }
 
+/// How much of one type an entry holds.
+class ClassShare {
+  const ClassShare(
+    this.type,
+    this.inView,
+    this.share,
+    this.count, {
+    this.parts = const [],
+  });
+  final AssetClass type;
+
+  /// Total of this type, converted to the view currency. Always zero or
+  /// more, also for debts.
+  final double inView;
+
+  /// Share of what is owned (for an asset type) or of what is owed (for a
+  /// debt type), from 0 to 1.
+  final double share;
+
+  /// Number of items of this type.
+  final int count;
+
+  /// Totals by account type within this type, largest first, such as
+  /// fixed deposits and Cash ISAs within cash. Items with no account type
+  /// make one part with a null kind. Empty when no item has an account
+  /// type.
+  final List<KindShare> parts;
+}
+
+class KindShare {
+  const KindShare(this.kind, this.inView, this.count);
+
+  /// Null for the items that have only the broad type.
+  final AccountKind? kind;
+  final double inView;
+  final int count;
+}
+
 class Breakdown {
   const Breakdown({
     required this.byCurrency,
+    required this.ownedByType,
+    required this.owedByType,
     required this.owned,
     required this.owed,
     required this.totals,
@@ -130,6 +171,13 @@ class Breakdown {
 
   /// Largest net first.
   final List<CurrencyShare> byCurrency;
+
+  /// Asset types held, largest first.
+  final List<ClassShare> ownedByType;
+
+  /// Debt types held, largest first.
+  final List<ClassShare> owedByType;
+
   final List<ItemShare> owned;
   final List<ItemShare> owed;
   final Totals totals;
@@ -170,8 +218,47 @@ Breakdown? breakdownOf(Entry entry, String view) {
   owed.sort((a, b) => b.inView.compareTo(a.inView));
   return Breakdown(
     byCurrency: byCurrency,
+    ownedByType: _byType(owned, totals.owned),
+    owedByType: _byType(owed, totals.owed),
     owned: owned,
     owed: owed,
     totals: totals,
   );
+}
+
+List<ClassShare> _byType(List<ItemShare> items, double total) {
+  final byType = <AssetClass, List<ItemShare>>{};
+  for (final i in items) {
+    byType.putIfAbsent(i.item.type, () => []).add(i);
+  }
+  ClassShare share(AssetClass t, List<ItemShare> rows) {
+    final sum = rows.fold(0.0, (a, r) => a + r.inView);
+    final byKind = <AccountKind?, List<ItemShare>>{};
+    for (final r in rows) {
+      byKind.putIfAbsent(r.item.kind, () => []).add(r);
+    }
+    final parts = byKind.keys.every((k) => k == null)
+        ? <KindShare>[]
+        : [
+            for (final e in byKind.entries)
+              KindShare(
+                e.key,
+                e.value.fold(0.0, (a, r) => a + r.inView),
+                e.value.length,
+              ),
+          ];
+    parts.sort((a, b) => b.inView.compareTo(a.inView));
+    return ClassShare(
+      t,
+      sum,
+      total == 0 ? 0 : sum / total,
+      rows.length,
+      parts: parts,
+    );
+  }
+
+  return [for (final e in byType.entries) share(e.key, e.value)]..sort((a, b) {
+    final bySize = b.inView.compareTo(a.inView);
+    return bySize != 0 ? bySize : a.type.index.compareTo(b.type.index);
+  });
 }
