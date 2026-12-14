@@ -30,7 +30,12 @@ ImportTable readTable(String fileName, List<int> bytes) {
   if (lower.endsWith('.xlsx')) {
     rows = readXlsx(bytes);
   } else {
-    rows = parseCsv(utf8.decode(bytes, allowMalformed: true));
+    // Worthly's own CSV export guards formula-like text with an
+    // apostrophe; .xlsx cells are read exactly as written.
+    rows = [
+      for (final r in parseCsv(utf8.decode(bytes, allowMalformed: true)))
+        [for (final c in r) unguardCsvCell(c)],
+    ];
   }
   if (rows.isEmpty) return ImportTable(const [], const []);
   final width = rows.map((r) => r.length).reduce((a, b) => a > b ? a : b);
@@ -150,11 +155,6 @@ bool _truthy(String s) => const {
   'loan',
 }.contains(s.trim().toLowerCase());
 
-/// CSV export puts an apostrophe before a name that starts like a formula
-/// (`'=...`); take it off again.
-String _unguard(String s) =>
-    s.startsWith(RegExp(r"'[=+\-@]")) ? s.substring(1) : s;
-
 class ImportRow {
   const ImportRow(this.date, this.item);
   final DateTime date;
@@ -191,7 +191,7 @@ ImportCheck checkImport(
   final ok = <ImportRow>[];
   var skipped = 0;
   for (final row in t.rows) {
-    final name = _unguard(m.name < 0 ? '' : t.cell(row, m.name));
+    final name = m.name < 0 ? '' : t.cell(row, m.name);
     final value = m.value < 0 ? null : parseAmount(t.cell(row, m.value));
     final currency =
         (m.currency < 0 ? (m.fixedCurrency ?? '') : t.cell(row, m.currency))

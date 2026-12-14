@@ -145,6 +145,9 @@ void main() {
       '10.80',
     ]);
     expect(rows[2][1], "'=HYPERLINK(\"x\")");
+    expect(unguardCsvCell(rows[2][1]), '=HYPERLINK("x")');
+    expect(unguardCsvCell("''=x"), "'=x");
+    expect(unguardCsvCell("'Tis"), "'Tis");
     expect(rows[2][2], 'Other debts');
   });
 
@@ -229,6 +232,9 @@ void main() {
         Item(name: 'Dust', currency: 'USD', value: 1.2345678912e-8),
         Item(name: 'Odd cents', currency: 'EUR', value: 0.123456789),
         Item(name: 'Huge', currency: 'JPY', value: 1.5e21),
+        // An apostrophe that is part of the name stays.
+        Item(name: "'=not a guard", currency: 'USD', value: 3),
+        Item(name: "'Tis", currency: 'USD', value: 4),
       ]),
       // Dates Excel can't show right, or Worthly doesn't read as day
       // numbers.
@@ -248,7 +254,7 @@ void main() {
     test('$name imports back with the same items and dates', () {
       final data = exportSample();
       final t = readTable(name, bytes(data));
-      expect(t.rows.length, 9);
+      expect(t.rows.length, 11);
       final m = guessMapping(
         t.headers,
         homeCurrency: 'USD',

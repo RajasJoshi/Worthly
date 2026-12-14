@@ -11,13 +11,23 @@ import 'export.dart';
 import 'model.dart';
 
 String _cell(String s) {
-  if (s.contains(RegExp(r'[",\r\n]')) || s.startsWith(RegExp(r'[=+\-@]'))) {
+  final guard = _formulaLike.hasMatch(s);
+  if (guard || s.contains(RegExp(r'[",\r\n]'))) {
     // Quote, and guard against spreadsheet formulas in item names.
-    final guarded = s.startsWith(RegExp(r'[=+\-@]')) ? "'$s" : s;
+    final guarded = guard ? "'$s" : s;
     return '"${guarded.replaceAll('"', '""')}"';
   }
   return s;
 }
+
+/// Text that starts like a formula, after any apostrophes. A name that
+/// already starts with an apostrophe and then =, +, - or @ gets one more,
+/// so [unguardCsvCell] gives back exactly what was written.
+final _formulaLike = RegExp(r"^'*[=+\-@]");
+
+/// Takes off the apostrophe that CSV export puts before formula-like text.
+String unguardCsvCell(String s) =>
+    s.startsWith("'") && _formulaLike.hasMatch(s) ? s.substring(1) : s;
 
 /// The [exportTable] as CSV.
 Uint8List csvBytes(AppData data) {
