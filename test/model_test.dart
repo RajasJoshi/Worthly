@@ -140,6 +140,20 @@ void main() {
     expect(fd.copyWith(value: 1).kind, fd.kind);
   });
 
+  test('an account type decides the broad type, also after a reload', () {
+    final odd = Item(
+      name: 'FD',
+      currency: 'INR',
+      value: 1,
+      type: AssetClass.stocks,
+      kind: AccountKind.fromId('in-fd'),
+    );
+    expect(odd.type, AssetClass.cash);
+    expect(odd.toJson()['type'], 'cash');
+    expect(Item.fromJson(odd.toJson()).type, AssetClass.cash);
+    expect(Item.fromJson(odd.toJson()), odd);
+  });
+
   test('account type ids are unique and each is an asset', () {
     final ids = accountKinds.map((k) => k.id).toSet();
     expect(ids.length, accountKinds.length);

@@ -13,7 +13,8 @@ export 'asset_class.dart';
 class Item {
   /// [type] decides whether the item is owed. [owed] is used only when no
   /// type is given, to pick "Other assets" or "Other debts". When [kind] is
-  /// given, [type] should be the kind's own type; [Item.ofKind] does that.
+  /// given, its own type wins over [type], so an item never carries a type
+  /// that disagrees with its account type.
   const Item({
     required this.name,
     required this.currency,
@@ -21,7 +22,7 @@ class Item {
     AssetClass? type,
     this.kind,
     bool owed = false,
-  }) : type = type ?? (owed ? AssetClass.otherDebt : AssetClass.otherAsset);
+  }) : _type = type ?? (owed ? AssetClass.otherDebt : AssetClass.otherAsset);
 
   Item.ofKind({
     required String name,
@@ -45,8 +46,9 @@ class Item {
   final double value;
 
   /// What kind of thing this is, such as stocks or a mortgage. Totals by
-  /// type use this.
-  final AssetClass type;
+  /// type use this. Always the account type's own type when there is one.
+  AssetClass get type => kind?.type ?? _type;
+  final AssetClass _type;
 
   /// The country-specific account type, such as an Indian fixed deposit or
   /// a UK Cash ISA, if the user picked one.
