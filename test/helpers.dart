@@ -49,6 +49,10 @@ class FakeDevice implements Device {
   PickedFile? nextPick;
   final saved = <String, Uint8List>{};
 
+  /// When set, saving a file throws this, as a full disk or a refused
+  /// folder would.
+  Object? saveError;
+
   @override
   Future<PickedFile?> pickFile(List<String> extensions) async => nextPick;
 
@@ -58,6 +62,7 @@ class FakeDevice implements Device {
     Uint8List bytes, {
     String mime = '',
   }) async {
+    if (saveError != null) throw saveError!;
     saved[name] = bytes;
     return true;
   }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:worthly/src/app_state.dart';
+import 'package:worthly/src/import.dart';
 import 'package:worthly/src/model.dart';
 import 'package:worthly/src/money.dart';
 import 'package:worthly/src/ui/app.dart';
@@ -227,6 +228,30 @@ void main() {
       'xlsx',
       'csv',
     });
+    // Each file holds its own format, with the same rows.
+    final xlsx = device.saved.entries.firstWhere((e) => e.key.endsWith('xlsx'));
+    final csv = device.saved.entries.firstWhere((e) => e.key.endsWith('csv'));
+    final fromXlsx = readTable(xlsx.key, xlsx.value);
+    final fromCsv = readTable(csv.key, csv.value);
+    expect(fromXlsx.headers.first, 'Date');
+    expect(fromCsv.headers.first, 'Date');
+    expect(fromXlsx.rows.length, fromCsv.rows.length);
+    expect(fromXlsx.rows, isNotEmpty);
+    expect(xlsx.value.take(2), [0x50, 0x4B]); // a zip file
+    expect(csv.value.take(3), [0xEF, 0xBB, 0xBF]); // UTF-8 text
+  });
+
+  testWidgets('a failed save says so', (tester) async {
+    final state = await pumpApp(tester, data: sample());
+    (state.device as FakeDevice).saveError = Exception('disk full');
+    await tester.tap(find.text('Settings').first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Export as Excel (.xlsx)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Export as Excel (.xlsx)'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("Couldn't save worthly-"), findsOneWidget);
+    expect(find.text('Saved the Excel file.'), findsNothing);
   });
 
   testWidgets('dark mode renders', (tester) async {

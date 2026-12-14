@@ -5,6 +5,8 @@
 /// welcome screen.
 library;
 
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../backup.dart';
@@ -36,7 +38,8 @@ Future<void> saveBackup(BuildContext context) async {
         : encodeEncrypted(state.data, password),
   );
   if (bytes == null || !context.mounted) return;
-  final saved = await state.device.saveFile(
+  final saved = await _save(
+    context,
     backupFileName(state.today, encrypted: password != null),
     bytes,
     mime: 'application/json',
@@ -109,7 +112,8 @@ Future<void> restoreBackup(BuildContext context) async {
 
 Future<void> exportCsv(BuildContext context) async {
   final state = AppScope.read(context);
-  final saved = await state.device.saveFile(
+  final saved = await _save(
+    context,
     'worthly-${formatIsoDate(state.today)}.csv',
     csvBytes(state.data),
     mime: 'text/csv',
@@ -119,12 +123,36 @@ Future<void> exportCsv(BuildContext context) async {
 
 Future<void> exportXlsx(BuildContext context) async {
   final state = AppScope.read(context);
-  final saved = await state.device.saveFile(
+  final saved = await _save(
+    context,
     'worthly-${formatIsoDate(state.today)}.xlsx',
     xlsxBytes(state.data),
     mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   );
   if (saved && context.mounted) showSnack(context, 'Saved the Excel file.');
+}
+
+/// Saves a file where the user picks. False when they cancel, or when the
+/// file couldn't be written, which is then said in a message.
+Future<bool> _save(
+  BuildContext context,
+  String name,
+  Uint8List bytes, {
+  required String mime,
+}) async {
+  try {
+    return await AppScope.read(context).device
+        .saveFile(name, bytes, mime: mime);
+  } catch (_) {
+    if (context.mounted) {
+      showSnack(
+        context,
+        "Couldn't save $name. Try another folder, or check that there is "
+        'space on the device.',
+      );
+    }
+    return false;
+  }
 }
 
 Future<void> startImport(BuildContext context) async {
