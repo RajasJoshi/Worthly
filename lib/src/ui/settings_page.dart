@@ -186,6 +186,17 @@ class SettingsPage extends StatelessWidget {
                 const Divider(),
                 ListTile(
                   leading: const Icon(Icons.table_view_outlined),
+                  title: const Text('Export as Excel (.xlsx)'),
+                  subtitle: Text(
+                    'Opens in Excel, LibreOffice and Google Sheets',
+                    style: muted,
+                  ),
+                  enabled: state.entries.isNotEmpty,
+                  onTap: () => exportXlsx(context),
+                ),
+                const Divider(),
+                ListTile(
+                  leading: const Icon(Icons.description_outlined),
                   title: const Text('Export as CSV'),
                   enabled: state.entries.isNotEmpty,
                   onTap: () => exportCsv(context),

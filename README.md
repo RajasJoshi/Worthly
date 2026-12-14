@@ -15,7 +15,7 @@ balances (money in, out and market moves) and what came from exchange rates.
   (fixed deposits, PPF, ISAs, 401(k)s and more)
 - "Show in" any currency without changing your home currency
 - Indian (₹2,50,000) or international (₹250,000) grouping for rupees
-- Import from a spreadsheet (.xlsx or CSV) and export to CSV
+- Import from a spreadsheet (.xlsx or CSV) and export to .xlsx or CSV
 - Backup files, optionally protected with a password
 - Optional app lock with the device PIN or fingerprint, and hidden amounts
 - Light and dark themes
@@ -73,7 +73,7 @@ Publishing a release, signing and app store notes are in
 | Totals, change split, breakdown | `lib/src/calc.dart` |
 | Exchange rates (Frankfurter) | `lib/src/rates.dart` |
 | Backup files and encryption | `lib/src/backup.dart` |
-| Spreadsheet import, CSV export | `lib/src/import.dart`, `lib/src/xlsx.dart`, `lib/src/csv.dart` |
+| Spreadsheet import and export | `lib/src/import.dart`, `lib/src/export.dart`, `lib/src/xlsx.dart`, `lib/src/csv.dart` |
 | Saving on the device | `lib/src/storage.dart` |
 | App state | `lib/src/app_state.dart` |
 | Screens | `lib/src/ui/` |

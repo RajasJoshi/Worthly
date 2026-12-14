@@ -212,6 +212,23 @@ void main() {
     expect(item.type, AssetClass.retirement);
   });
 
+  testWidgets('settings exports Excel and CSV files', (tester) async {
+    final state = await pumpApp(tester, data: sample());
+    await tester.tap(find.text('Settings').first);
+    await tester.pumpAndSettle();
+    for (final label in ['Export as Excel (.xlsx)', 'Export as CSV']) {
+      await tester.ensureVisible(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    final device = state.device as FakeDevice;
+    expect(device.saved.keys.map((k) => k.split('.').last).toSet(), {
+      'xlsx',
+      'csv',
+    });
+  });
+
   testWidgets('dark mode renders', (tester) async {
     await pumpApp(
       tester,

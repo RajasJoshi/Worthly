@@ -19,10 +19,19 @@ uses [Semantic Versioning](https://semver.org/).
   owe, with each type split by account type.
 - Spreadsheet import reads optional Type and Account type columns, using
   common names such as FD, PPF, Cash ISA, 401(k) or Home loan.
+- Export to Excel (.xlsx) from Settings > Your data, with real dates and
+  numbers, a bold frozen header and the same columns as the CSV export.
 
 ### Changed
 
 - CSV export has two new columns, Type and Account type, after Item.
+
+### Fixed
+
+- An item name starting with =, +, - or @ is written to CSV with a leading
+  apostrophe so spreadsheets don't run it as a formula. Importing that CSV
+  now removes the apostrophe again, so an exported CSV or Excel file imports
+  back unchanged.
 
 ### Compatibility
 

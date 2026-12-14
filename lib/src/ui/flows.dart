@@ -117,6 +117,16 @@ Future<void> exportCsv(BuildContext context) async {
   if (saved && context.mounted) showSnack(context, 'Saved the CSV file.');
 }
 
+Future<void> exportXlsx(BuildContext context) async {
+  final state = AppScope.read(context);
+  final saved = await state.device.saveFile(
+    'worthly-${formatIsoDate(state.today)}.xlsx',
+    xlsxBytes(state.data),
+    mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  );
+  if (saved && context.mounted) showSnack(context, 'Saved the Excel file.');
+}
+
 Future<void> startImport(BuildContext context) async {
   final state = AppScope.read(context);
   final file = await state.device.pickFile(const ['xlsx', 'csv']);
