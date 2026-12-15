@@ -1,10 +1,16 @@
 version: 2
 updates:
+  # Wait a week after a new version is published before proposing it, so a
+  # compromised release has time to be found and pulled.
   - package-ecosystem: pub
     directory: "/"
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7

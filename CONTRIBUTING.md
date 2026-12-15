@@ -25,10 +25,19 @@ welcome.
 - Run these before opening a pull request; CI runs the same checks:
 
   ```sh
-  dart format .
-  flutter analyze
+  dart format lib test
+  flutter analyze --fatal-infos
   flutter test
   ```
+
+- The analyzer runs with strict casts, strict inference and extra lint
+  rules (`analysis_options.yaml`). Fix a finding rather than silencing it;
+  if an `// ignore:` is really needed, say why on the same line.
+- If you change a workflow in `.github/workflows/`, CI also checks it with
+  [actionlint](https://github.com/rhysd/actionlint) and
+  [zizmor](https://docs.zizmor.sh). Pin any new action to a full commit
+  SHA with its version in a comment, and give each job only the
+  permissions it needs.
 
 - Write user-facing text in plain, short sentences, the way the existing
   screens do. Use the true minus sign (−) for negative amounts.

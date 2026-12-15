@@ -45,6 +45,18 @@ uses [Semantic Versioning](https://semver.org/).
   types are dropped and those items come back as "Other assets" or "Other
   debts".
 
+### Development
+
+- Stricter static analysis: strict casts, inference and raw types, and
+  extra lint rules. Unawaited futures are errors. CI fails on any analyzer
+  finding.
+- CI checks the workflows with actionlint and zizmor. Every action is pinned
+  to a commit SHA, checkouts no longer keep the token, and in the Release
+  workflow only the job that makes the draft release can write to the
+  repository.
+- CI and release builds use exactly the versions in `pubspec.lock`.
+- Dependabot waits 7 days before proposing a new version.
+
 ## 1.0.1
 
 - Android builds are now signed with the project's own key. If you installed

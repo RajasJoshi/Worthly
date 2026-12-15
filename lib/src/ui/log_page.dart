@@ -155,7 +155,7 @@ class _LogPageState extends State<LogPage> {
               padding: const EdgeInsets.all(12),
               child: NetWorthChart(
                 points: series,
-                format: (v) => fmt.total(v),
+                format: fmt.total,
                 height: wide ? 260 : 200,
               ),
             ),
