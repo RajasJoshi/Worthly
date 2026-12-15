@@ -104,12 +104,25 @@ void main() {
       final s = make();
       await s.init();
 
-      final copy = await s.restore(AppData());
+      final backup = AppData(
+        entries: [
+          entry(DateTime(2026, 10, 1), const [
+            Item(name: 'Savings', currency: 'EUR', value: 250),
+          ]),
+        ],
+      );
+      final copy = await s.restore(backup);
       expect(copy, 'before-restore-copy.json');
-      verifyInOrder([
-        () => storage.saveCopy(any(), 'before-restore'),
-        () => storage.save(any()),
+      final calls = verifyInOrder([
+        () => storage.saveCopy(captureAny(), 'before-restore'),
+        () => storage.save(captureAny()),
       ]);
+      // The copy holds the old data, and the backup is what gets saved.
+      final kept = calls[0].captured.single as AppData;
+      final saved = calls[1].captured.single as AppData;
+      expect(kept.entries.single.items.single.name, 'Cash');
+      expect(saved.entries.single.items.single.name, 'Savings');
+      expect(s.entries.single.items.single.name, 'Savings');
     });
 
     test('if the copy fails, the data is not replaced', () async {
