@@ -40,6 +40,15 @@ void main() {
     },
   );
 
+  test('a tie between separators goes to the comma, then the semicolon', () {
+    expect(parseCsv('a,b;c'), [
+      ['a', 'b;c'],
+    ]);
+    expect(parseCsv('a;b\tc'), [
+      ['a', 'b\tc'],
+    ]);
+  });
+
   test('a cell past column XFD is refused instead of filling memory', () {
     const ns =
         'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';

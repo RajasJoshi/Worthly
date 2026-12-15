@@ -22,8 +22,10 @@
 /// message says how to replay it.
 ///
 /// Limits: an input that hangs in synchronous code can only be caught by
-/// the test's own timeout; async work (such as key derivation in an
-/// isolate) is stopped after [hangLimit].
+/// the test's own timeout. Async work (such as key derivation in an
+/// isolate) is reported after [hangLimit], but Dart can't cancel it, so it
+/// keeps running in the background. The target fails at that point and
+/// runs no more inputs, so the leftover work ends with the test run.
 library;
 
 import 'dart:async';
