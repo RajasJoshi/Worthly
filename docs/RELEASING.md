@@ -12,6 +12,44 @@
    workflow builds Android, Linux, Windows and macOS and attaches the files
    to a draft GitHub release. Check the draft, then publish it.
 
+## SBOM and known vulnerabilities
+
+Each draft release includes an SBOM (software bill of materials), the list
+of what the app is built from, in two standard formats:
+
+- `worthly-<tag>-sbom.cdx.json` (CycloneDX 1.6)
+- `worthly-<tag>-sbom.spdx.json` (SPDX 2.3)
+
+They list the Flutter and Dart SDKs, every Dart package the app uses at run
+time (test-only packages are left out) with the SHA-256 of each package
+archive from `pubspec.lock` and its licence, and the Android libraries that
+plugins pull in, taken from Gradle. Libraries built into the Flutter engine,
+and native libraries of plugins on Windows, Linux and macOS, are not listed;
+the files say so. Both files are covered by `SHA256SUMS.txt`.
+
+To write them locally: `flutter pub get`, then `dart run tool/sbom.dart`
+(files go to `build/sbom/`). The options are described at the top of
+`tool/sbom.dart`.
+
+Before the draft release is made, the workflow checks the SBOM with
+[osv-scanner](https://google.github.io/osv-scanner/) against the OSV
+vulnerability database, and stops if anything matches. Usually the fix is
+to update that package (`flutter pub upgrade <name>`) and tag again. If a
+finding does not affect Worthly, record that in `osv-scanner.toml` at the
+top of the repository, with a reason and an end date so it is looked at
+again:
+
+```toml
+[[IgnoredVulns]]
+id = "GHSA-xxxx-xxxx-xxxx"
+ignoreUntil = 2027-03-31
+reason = "Only affects the server side of the package, which Worthly does not use."
+```
+
+The **Dependency check** workflow uses the same file. It checks every
+package in `pubspec.lock`, test-only ones included, on each pull request
+and every Monday.
+
 ## Before the first public release
 
 - **Repository links.** `sourceCodeUrl` and `reportProblemUrl` in
