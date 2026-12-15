@@ -1,6 +1,8 @@
 // Copyright 2026 The Worthly authors.
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
@@ -94,6 +96,8 @@ class LockScreen extends StatefulWidget {
 class _LockScreenState extends State<LockScreen> {
   bool trying = false;
 
+  late final AppLifecycleListener _lifecycle;
+
   Future<void> _unlock() async {
     if (trying) return;
     setState(() => trying = true);
@@ -104,12 +108,29 @@ class _LockScreenState extends State<LockScreen> {
   @override
   void initState() {
     super.initState();
+    // Tries again when the app comes back from the device settings, so
+    // setting up a screen lock there is all it takes. Only after a try
+    // that found no screen lock: that try showed no prompt, so this can't
+    // loop.
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (AppScope.read(context).needsScreenLock) unawaited(_unlock());
+      },
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final noScreenLock = AppScope.of(context).needsScreenLock;
+    final lockName = screenLockName(Theme.of(context).platform);
     return Scaffold(
       body: Center(
         child: Padding(
@@ -122,23 +143,32 @@ class _LockScreenState extends State<LockScreen> {
               Text(
                 'Worthly is locked',
                 style: Theme.of(context).textTheme.headlineSmall,
+                textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
               Text(
-                'Your amounts are hidden until you unlock.',
+                noScreenLock
+                    ? 'This device has no screen lock right now, so Worthly '
+                          "can't check that it's you. Your data is still "
+                          'here. Set up $lockName in your device settings, '
+                          'then come back.'
+                    : 'Your amounts are hidden until you unlock.',
                 style: TextStyle(color: c.muted),
+                textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
               FilledButton.icon(
                 onPressed: trying ? null : _unlock,
-                icon: const Icon(Icons.fingerprint),
-                label: const Text('Unlock'),
+                icon: Icon(noScreenLock ? Icons.refresh : Icons.fingerprint),
+                label: Text(noScreenLock ? 'Try again' : 'Unlock'),
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Use your fingerprint, face or device PIN.',
-                style: TextStyle(color: c.muted, fontSize: 13),
-              ),
+              if (!noScreenLock) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Use your fingerprint, face or device PIN.',
+                  style: TextStyle(color: c.muted, fontSize: 13),
+                ),
+              ],
             ],
           ),
         ),

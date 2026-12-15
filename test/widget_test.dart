@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:worthly/src/app_state.dart';
+import 'package:worthly/src/device.dart';
 import 'package:worthly/src/import.dart';
 import 'package:worthly/src/model.dart';
 import 'package:worthly/src/money.dart';
@@ -16,11 +17,12 @@ Future<AppState> pumpApp(
   AppData? data,
   bool failRates = false,
   Size size = const Size(1280, 860),
+  FakeDevice? device,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final state = makeState(data: data, failRates: failRates);
+  final state = makeState(data: data, failRates: failRates, device: device);
   await state.init();
   await tester.pumpWidget(WorthlyApp(state: state));
   await tester.pumpAndSettle();
@@ -253,6 +255,80 @@ void main() {
     expect(find.textContaining("Couldn't save worthly-"), findsOneWidget);
     expect(find.text('Saved the Excel file.'), findsNothing);
   });
+
+  testWidgets('the lock is refused on a device with no screen lock', (
+    tester,
+  ) async {
+    final state = await pumpApp(
+      tester,
+      data: sample(),
+      device: FakeDevice(unlockResult: UnlockResult.noScreenLock),
+    );
+    await tester.tap(find.text('Settings').first);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Opens only with your fingerprint, face or device PIN. Needs a '
+        'screen lock on this device.',
+      ),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('Lock the app'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lock the app'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'This device has no screen lock, so the lock was not turned on. '
+        'Set up a screen lock first.',
+      ),
+      findsOneWidget,
+    );
+    expect(state.settings.lockApp, isFalse);
+  });
+
+  testWidgets('a device that lost its screen lock stays locked', (
+    tester,
+  ) async {
+    final device = FakeDevice(unlockResult: UnlockResult.noScreenLock);
+    final state = await pumpApp(
+      tester,
+      data: sample().copyWith(
+        settings: const Settings(homeCurrency: 'USD', lockApp: true),
+      ),
+      device: device,
+    );
+    expect(state.locked, isTrue);
+    expect(find.textContaining('no screen lock right now'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('Cash'), findsNothing);
+
+    // Trying again with still no screen lock keeps it locked.
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(state.locked, isTrue);
+
+    // Coming back from the device settings with a screen lock set up
+    // tries again by itself.
+    device.unlockResult = UnlockResult.unlocked;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(state.locked, isFalse);
+    expect(state.settings.lockApp, isTrue);
+    expect(state.entries, hasLength(2));
+  });
+
+  testWidgets('the lock screen names Windows Hello on Windows', (tester) async {
+    await pumpApp(
+      tester,
+      data: sample().copyWith(
+        settings: const Settings(homeCurrency: 'USD', lockApp: true),
+      ),
+      device: FakeDevice(unlockResult: UnlockResult.noScreenLock),
+    );
+    expect(find.textContaining('Set up Windows Hello in'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('dark mode renders', (tester) async {
     await pumpApp(
