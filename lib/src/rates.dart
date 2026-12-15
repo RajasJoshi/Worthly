@@ -62,7 +62,11 @@ Rates parseFrankfurter(String body, String base) {
     final values = <String, double>{base: 1};
     rates.forEach((code, v) {
       final r = (v as num).toDouble();
-      if (r > 0) values[code] = 1 / r;
+      final unit = 1 / r;
+      // Skip rates that are zero, negative or out of a double's range:
+      // they would give an infinite value that cannot be saved, or a value
+      // of zero that hides an item from the totals.
+      if (r > 0 && unit.isFinite && unit > 0) values[code] = unit;
     });
     return Rates(
       base: base,

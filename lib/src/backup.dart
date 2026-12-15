@@ -28,6 +28,11 @@ class BackupException implements Exception {
 const encryptedFormat = 'worthly-encrypted';
 const defaultIterations = 210000;
 
+/// The most key-derivation rounds a backup may ask for. The file says how
+/// many to use, so without a limit a damaged or crafted file could keep
+/// the app busy for days.
+const maxIterations = 10000000;
+
 /// File name for a backup made on [now], such as
 /// `worthly-backup-2026-12-01.json`.
 String backupFileName(DateTime now, {bool encrypted = false}) =>
@@ -117,6 +122,9 @@ Future<Map<String, dynamic>> _decrypt(
       throw const FormatException();
     }
     iterations = w['iterations'] as int;
+    if (iterations < 1 || iterations > maxIterations) {
+      throw const FormatException();
+    }
     salt = base64Decode(w['salt'] as String);
     nonce = base64Decode(w['nonce'] as String);
     data = base64Decode(w['data'] as String);

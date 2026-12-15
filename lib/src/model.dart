@@ -356,7 +356,7 @@ class AppData {
         'This file was made by a newer version of the app.',
       );
     }
-    return AppData(
+    final data = AppData(
       settings: Settings.fromJson(
         j['settings'] as Map<String, dynamic>? ?? const {},
       ),
@@ -368,6 +368,17 @@ class AppData {
           Entry.fromJson(e as Map<String, dynamic>),
       ],
     );
+    // JSON can hold numbers too large for a double, which read as
+    // infinity. Such data could never be saved again, so refuse it now.
+    for (final e in data.entries) {
+      if (!e.items.every((i) => i.value.isFinite) ||
+          !e.rates.values.values.every((r) => r.isFinite)) {
+        throw const FormatException(
+          'This file has a number that is too large.',
+        );
+      }
+    }
+    return data;
   }
 }
 

@@ -79,11 +79,16 @@ List<String> _sharedStrings(String? xml) {
   ];
 }
 
+/// Excel and LibreOffice stop at column XFD, the 16,384th.
+const maxColumns = 16384;
+
 int _columnIndex(String ref) {
   var n = 0;
   for (final c in ref.codeUnits) {
     if (c < 65 || c > 90) break;
     n = n * 26 + (c - 64);
+    // Stop early so a crafted reference cannot overflow.
+    if (n > maxColumns) break;
   }
   return n - 1;
 }
@@ -96,6 +101,10 @@ List<List<String>> _readSheet(XmlDocument doc, List<String> shared) {
     for (final c in row.findElements('c')) {
       final ref = c.getAttribute('r');
       final col = ref == null ? next : _columnIndex(ref);
+      // A cell far to the right would make every row that wide.
+      if (col >= maxColumns) {
+        throw const XlsxException('This spreadsheet has too many columns.');
+      }
       next = col + 1;
       final type = c.getAttribute('t');
       String value;
@@ -217,13 +226,16 @@ String _columnName(int index) {
 }
 
 /// Escapes XML and drops characters XML 1.0 can't hold: control
-/// characters, U+FFFE, U+FFFF and unpaired surrogates.
+/// characters, U+FFFE, U+FFFF and unpaired surrogates. A carriage return
+/// is written as a character reference, because a reader turns a literal
+/// one into a line feed.
 String _escape(String s) => s
     .replaceAll(_notXml, '')
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+    .replaceAll('"', '&quot;')
+    .replaceAll('\r', '&#13;');
 
 final _notXml = RegExp(
   r'[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]'

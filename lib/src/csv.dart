@@ -55,13 +55,10 @@ Uint8List csvBytes(AppData data) {
 }
 
 /// Parses CSV text into rows of cells. Accepts commas, semicolons or tabs,
-/// whichever the first line uses most.
+/// whichever the first row uses most.
 List<List<String>> parseCsv(String text) {
-  if (text.startsWith('﻿')) text = text.substring(1);
-  final firstLine = text.split(RegExp(r'\r?\n')).first;
-  final sep = [',', ';', '\t'].reduce(
-    (a, b) => firstLine.split(a).length >= firstLine.split(b).length ? a : b,
-  );
+  if (text.startsWith('\ufeff')) text = text.substring(1);
+  final sep = _guessSeparator(text);
 
   final rows = <List<String>>[];
   var row = <String>[];
@@ -103,4 +100,23 @@ List<List<String>> parseCsv(String text) {
     for (final r in rows)
       if (r.any((c) => c.trim().isNotEmpty)) r,
   ];
+}
+
+/// The separator the first row uses most. Separators and line breaks
+/// inside quoted cells don't count. A tie goes to the comma, then the
+/// semicolon.
+String _guessSeparator(String text) {
+  final counts = {',': 0, ';': 0, '\t': 0};
+  var quoted = false;
+  for (var i = 0; i < text.length; i++) {
+    final c = text[i];
+    if (c == '"') {
+      quoted = !quoted;
+    } else if (!quoted && (c == '\n' || c == '\r')) {
+      break;
+    } else if (!quoted && counts.containsKey(c)) {
+      counts[c] = counts[c]! + 1;
+    }
+  }
+  return counts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
 }
