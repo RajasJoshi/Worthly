@@ -18,6 +18,20 @@ class PickedFile {
   final Uint8List bytes;
 }
 
+/// How asking the device to confirm it's the owner went.
+enum UnlockResult {
+  /// The owner confirmed with a fingerprint, face, PIN or password.
+  unlocked,
+
+  /// The prompt was cancelled, failed or refused. Asking again may work.
+  failed,
+
+  /// The device has no screen lock (no PIN, pattern or password, or no
+  /// Windows Hello), so nothing can confirm it's the owner. Asking again
+  /// only works once one is set up.
+  noScreenLock,
+}
+
 abstract class Device {
   Future<PickedFile?> pickFile(List<String> extensions);
 
@@ -27,7 +41,10 @@ abstract class Device {
   /// Whether this platform can lock the app behind the device password.
   bool get canLock;
 
-  Future<bool> unlock(String reason);
+  /// Asks the device to confirm it's the owner. Never answers
+  /// [UnlockResult.unlocked] without a prompt the owner passed, except on
+  /// platforms where [canLock] is false, which have no lock at all.
+  Future<UnlockResult> unlock(String reason);
 }
 
 class SystemDevice implements Device {
@@ -73,17 +90,24 @@ class SystemDevice implements Device {
           Platform.isIOS;
 
   @override
-  Future<bool> unlock(String reason) async {
-    if (!canLock) return true;
+  Future<UnlockResult> unlock(String reason) async {
+    if (!canLock) return UnlockResult.unlocked;
     try {
-      if (!await _auth.isDeviceSupported()) return true;
-      return await _auth.authenticate(
+      // With no screen lock or Windows Hello there is nothing to ask, so
+      // this must not count as unlocked.
+      if (!await _auth.isDeviceSupported()) return UnlockResult.noScreenLock;
+      final ok = await _auth.authenticate(
         localizedReason: reason,
         biometricOnly: false,
         persistAcrossBackgrounding: true,
       );
+      return ok ? UnlockResult.unlocked : UnlockResult.failed;
+    } on LocalAuthException catch (e) {
+      return e.code == LocalAuthExceptionCode.noCredentialsSet
+          ? UnlockResult.noScreenLock
+          : UnlockResult.failed;
     } catch (_) {
-      return false;
+      return UnlockResult.failed;
     }
   }
 }

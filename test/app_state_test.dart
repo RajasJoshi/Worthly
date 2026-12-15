@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'package:worthly/src/app_state.dart';
+import 'package:worthly/src/device.dart';
 import 'package:worthly/src/model.dart';
 import 'package:worthly/src/rates.dart';
 import 'package:worthly/src/storage.dart';
@@ -111,25 +112,59 @@ void main() {
     await s.init();
     expect(s.locked, isTrue);
     expect(s.hidden, isTrue);
-    expect(await s.unlock(), isTrue);
+    expect(await s.unlock(), UnlockResult.unlocked);
     s.toggleHidden();
     s.resumed();
     expect(s.locked, isTrue);
     expect(s.hidden, isTrue);
-    device.unlockResult = false;
-    expect(await s.unlock(), isFalse);
+    device.unlockResult = UnlockResult.failed;
+    expect(await s.unlock(), UnlockResult.failed);
     expect(s.locked, isTrue);
   });
 
+  test('a device that lost its screen lock stays locked', () async {
+    final device = FakeDevice(unlockResult: UnlockResult.noScreenLock);
+    final data = AppData(
+      settings: const Settings(homeCurrency: 'USD', lockApp: true),
+      entries: [entry(DateTime(2026, 1, 1), const [])],
+    );
+    final s = makeState(device: device, data: data);
+    await s.init();
+    expect(await s.unlock(), UnlockResult.noScreenLock);
+    expect(s.locked, isTrue);
+    expect(s.needsScreenLock, isTrue);
+    // Nothing is deleted or turned off while it waits.
+    expect(s.settings.lockApp, isTrue);
+    expect(s.entries, hasLength(1));
+
+    // Once a screen lock is set up again, unlocking works as usual.
+    device.unlockResult = UnlockResult.unlocked;
+    expect(await s.unlock(), UnlockResult.unlocked);
+    expect(s.locked, isFalse);
+    expect(s.needsScreenLock, isFalse);
+  });
+
   test('turning the lock on needs the device password first', () async {
-    final device = FakeDevice(unlockResult: false);
+    final device = FakeDevice(unlockResult: UnlockResult.failed);
     final s = makeState(
       device: device,
       data: AppData(settings: const Settings(homeCurrency: 'USD')),
     );
     await s.init();
-    expect(await s.setLock(true), isFalse);
+    expect(await s.setLock(true), UnlockResult.failed);
     expect(s.settings.lockApp, isFalse);
+  });
+
+  test('the lock is refused on a device with no screen lock', () async {
+    final device = FakeDevice(unlockResult: UnlockResult.noScreenLock);
+    final s = makeState(
+      device: device,
+      data: AppData(settings: const Settings(homeCurrency: 'USD')),
+    );
+    await s.init();
+    expect(await s.setLock(true), UnlockResult.noScreenLock);
+    expect(s.settings.lockApp, isFalse);
+    expect((s.storage as MemoryStorage).saves, 0);
   });
 
   test('a damaged data file is never overwritten', () async {

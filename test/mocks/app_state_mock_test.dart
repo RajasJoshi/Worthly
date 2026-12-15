@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:worthly/src/app_state.dart';
+import 'package:worthly/src/device.dart';
 import 'package:worthly/src/model.dart';
 import 'package:worthly/src/rates.dart';
 import 'package:worthly/src/storage.dart';
@@ -201,11 +202,24 @@ void main() {
 
   group('lock', () {
     test('the lock is not turned on if the device password fails', () async {
-      when(() => device.unlock(any())).thenAnswer((_) async => false);
+      when(() => device.unlock(any()))
+          .thenAnswer((_) async => UnlockResult.failed);
       final s = make();
       await s.init();
 
-      expect(await s.setLock(true), isFalse);
+      expect(await s.setLock(true), UnlockResult.failed);
+      verifyNever(() => storage.save(any()));
+      expect(s.settings.lockApp, isFalse);
+    });
+
+    test('the lock is refused when the device has no screen lock', () async {
+      when(() => device.unlock(any()))
+          .thenAnswer((_) async => UnlockResult.noScreenLock);
+      final s = make();
+      await s.init();
+
+      expect(await s.setLock(true), UnlockResult.noScreenLock);
+      verify(() => device.unlock('Confirm it is you')).called(1);
       verifyNever(() => storage.save(any()));
       expect(s.settings.lockApp, isFalse);
     });
@@ -214,12 +228,13 @@ void main() {
       when(() => storage.load()).thenAnswer(
         (_) async => AppData(settings: const Settings(lockApp: true)),
       );
-      when(() => device.unlock(any())).thenAnswer((_) async => true);
+      when(() => device.unlock(any()))
+          .thenAnswer((_) async => UnlockResult.unlocked);
       final s = make();
       await s.init();
       expect(s.locked, isTrue);
 
-      expect(await s.setLock(false), isTrue);
+      expect(await s.setLock(false), UnlockResult.unlocked);
       verifyNever(() => device.unlock(any()));
       final saved =
           verify(() => storage.save(captureAny())).captured.single as AppData;
@@ -230,12 +245,29 @@ void main() {
       when(() => storage.load()).thenAnswer(
         (_) async => AppData(settings: const Settings(lockApp: true)),
       );
-      when(() => device.unlock(any())).thenAnswer((_) async => false);
+      when(() => device.unlock(any()))
+          .thenAnswer((_) async => UnlockResult.failed);
       final s = make();
       await s.init();
 
-      expect(await s.unlock(), isFalse);
+      expect(await s.unlock(), UnlockResult.failed);
       expect(s.locked, isTrue);
+      expect(s.needsScreenLock, isFalse);
+    });
+
+    test('a device without a screen lock keeps the app locked', () async {
+      when(() => storage.load()).thenAnswer(
+        (_) async => AppData(settings: const Settings(lockApp: true)),
+      );
+      when(() => device.unlock(any()))
+          .thenAnswer((_) async => UnlockResult.noScreenLock);
+      final s = make();
+      await s.init();
+
+      expect(await s.unlock(), UnlockResult.noScreenLock);
+      expect(s.locked, isTrue);
+      expect(s.needsScreenLock, isTrue);
+      verifyNever(() => storage.save(any()));
     });
 
     test('on a device that cannot lock, the lock setting is ignored', () async {

@@ -34,6 +34,10 @@ class AppState extends ChangeNotifier {
   bool locked = false;
   bool hidden = false;
 
+  /// True when the last try to unlock found that the device has no screen
+  /// lock. The app stays locked; the lock screen says to set one up.
+  bool needsScreenLock = false;
+
   /// "Show in" currency. Changes only the view, never the home currency.
   String? _view;
 
@@ -89,13 +93,15 @@ class AppState extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
-  Future<bool> unlock() async {
-    final ok = await device.unlock('Unlock Worthly');
-    if (ok) {
-      locked = false;
-      notifyListeners();
-    }
-    return ok;
+  /// Stays locked unless the device confirms it's the owner. A device
+  /// that lost its screen lock keeps the app locked, with nothing deleted,
+  /// until a screen lock is set up again.
+  Future<UnlockResult> unlock() async {
+    final result = await device.unlock('Unlock Worthly');
+    if (result == UnlockResult.unlocked) locked = false;
+    needsScreenLock = result == UnlockResult.noScreenLock;
+    notifyListeners();
+    return result;
   }
 
   // Settings
@@ -110,11 +116,16 @@ class AppState extends ChangeNotifier {
   }
 
   /// Turning the lock on asks for the device password first, so nobody
-  /// locks themselves out.
-  Future<bool> setLock(bool on) async {
-    if (on && !await device.unlock('Confirm it is you')) return false;
+  /// locks themselves out. It is refused, with
+  /// [UnlockResult.noScreenLock], on a device with no screen lock, where
+  /// the lock could only open without asking. Turning it off never asks.
+  Future<UnlockResult> setLock(bool on) async {
+    if (on) {
+      final result = await device.unlock('Confirm it is you');
+      if (result != UnlockResult.unlocked) return result;
+    }
     await updateSettings(settings.copyWith(lockApp: on));
-    return true;
+    return UnlockResult.unlocked;
   }
 
   // Entries

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
+import '../device.dart';
 import '../model.dart';
 import '../money.dart';
 import 'flows.dart';
@@ -125,16 +126,32 @@ class SettingsPage extends StatelessWidget {
                   title: const Text('Lock the app'),
                   subtitle: Text(
                     state.lockAvailable
-                        ? 'Use your device password or fingerprint to open it.'
+                        ? 'Opens only with your fingerprint, face or device '
+                              'PIN. Needs '
+                              '${screenLockName(Theme.of(context).platform)} '
+                              'on this device.'
                         : 'Not available on this device.',
                     style: muted,
                   ),
                   value: s.lockApp && state.lockAvailable,
                   onChanged: state.lockAvailable
                       ? (v) async {
-                          final ok = await state.setLock(v);
-                          if (!ok && context.mounted) {
-                            showSnack(context, 'The lock was not turned on.');
+                          final lockName = screenLockName(
+                            Theme.of(context).platform,
+                          );
+                          final result = await state.setLock(v);
+                          if (!context.mounted) return;
+                          switch (result) {
+                            case UnlockResult.unlocked:
+                              break;
+                            case UnlockResult.failed:
+                              showSnack(context, 'The lock was not turned on.');
+                            case UnlockResult.noScreenLock:
+                              showSnack(
+                                context,
+                                'This device has no screen lock, so the lock '
+                                'was not turned on. Set up $lockName first.',
+                              );
                           }
                         }
                       : null,

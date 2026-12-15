@@ -21,6 +21,15 @@ class AppScope extends InheritedNotifier<AppState> {
       context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
 }
 
+/// What the app lock needs on this platform, in the words the platform's
+/// own settings use.
+String screenLockName(TargetPlatform platform) => switch (platform) {
+  TargetPlatform.windows => 'Windows Hello',
+  TargetPlatform.iOS => 'a passcode',
+  TargetPlatform.macOS => 'a login password',
+  _ => 'a screen lock',
+};
+
 /// Formats amounts the way the settings ask, hiding them when needed.
 class Fmt {
   Fmt(this.state);
