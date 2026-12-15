@@ -47,7 +47,16 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get --enforce-lockfile
-      - run: flutter test
+      # Includes a short run of the fuzz tests (200 inputs per target);
+      # the weekly Fuzz workflow runs many more.
+      - run: flutter test --coverage
+      - name: Coverage
+        run: dart run tool/coverage.dart --min 75
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage/lcov.info
+          retention-days: 14
 
   workflows:
     name: Workflow checks (actionlint, zizmor)
