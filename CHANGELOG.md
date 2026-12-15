@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## 1.1.0
+
 ### Added
 
 - Each item has a type, such as cash and bank, stocks and funds, bonds,
