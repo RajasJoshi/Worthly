@@ -51,7 +51,7 @@ class FakeDevice implements Device {
 
   /// When set, saving a file throws this, as a full disk or a refused
   /// folder would.
-  Object? saveError;
+  Exception? saveError;
 
   @override
   Future<PickedFile?> pickFile(List<String> extensions) async => nextPick;

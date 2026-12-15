@@ -58,7 +58,7 @@ class RateSource {
 Rates parseFrankfurter(String body, String base) {
   try {
     final json = jsonDecode(body) as Map<String, dynamic>;
-    final rates = (json['rates'] as Map<String, dynamic>);
+    final rates = json['rates'] as Map<String, dynamic>;
     final values = <String, double>{base: 1};
     rates.forEach((code, v) {
       final r = (v as num).toDouble();

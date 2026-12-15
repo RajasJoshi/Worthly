@@ -1,6 +1,8 @@
 // Copyright 2026 The Worthly authors.
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -108,7 +110,7 @@ class _EntryPageState extends State<EntryPage> {
       } else {
         rows.add(_Row(currency: state.home));
       }
-      _fetch();
+      unawaited(_fetch());
     }
   }
 
@@ -167,7 +169,7 @@ class _EntryPageState extends State<EntryPage> {
     );
     if (picked == null || dateOnly(picked) == date) return;
     setState(() => date = dateOnly(picked));
-    if (!editing) _fetch();
+    if (!editing) unawaited(_fetch());
   }
 
   void _remove(_Row r) {

@@ -371,8 +371,9 @@ class AppData {
   }
 }
 
-List<Entry> sortEntries(Iterable<Entry> entries) =>
-    List.unmodifiable([...entries]..sort((a, b) => a.date.compareTo(b.date)));
+List<Entry> sortEntries(Iterable<Entry> entries) => List.unmodifiable(
+  <Entry>[...entries]..sort((a, b) => a.date.compareTo(b.date)),
+);
 
 DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 

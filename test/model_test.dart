@@ -100,7 +100,7 @@ void main() {
         {
           'id': 'a',
           'date': '2026-11-01',
-          'rates': {'base': 'INR', 'values': {}},
+          'rates': {'base': 'INR', 'values': <String, Object?>{}},
           'items': [
             {'name': 'Bank', 'currency': 'INR', 'value': 1000},
             {'name': 'Loan', 'currency': 'INR', 'value': 400, 'owed': true},
