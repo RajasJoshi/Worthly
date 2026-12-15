@@ -31,7 +31,13 @@ abstract class Device {
 }
 
 class SystemDevice implements Device {
-  final _auth = LocalAuthentication();
+  /// [auth] and [canLock] are for tests; the app uses the defaults.
+  SystemDevice({LocalAuthentication? auth, bool? canLock})
+    : _auth = auth ?? LocalAuthentication(),
+      _lockOverride = canLock;
+
+  final LocalAuthentication _auth;
+  final bool? _lockOverride;
 
   @override
   Future<PickedFile?> pickFile(List<String> extensions) async {
@@ -60,10 +66,11 @@ class SystemDevice implements Device {
 
   @override
   bool get canLock =>
+      _lockOverride ??
       Platform.isAndroid ||
-      Platform.isMacOS ||
-      Platform.isWindows ||
-      Platform.isIOS;
+          Platform.isMacOS ||
+          Platform.isWindows ||
+          Platform.isIOS;
 
   @override
   Future<bool> unlock(String reason) async {

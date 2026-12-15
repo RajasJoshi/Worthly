@@ -122,7 +122,9 @@ double? parseAmount(String? text) {
     s = s.replaceAll(',', '');
   }
   final v = double.tryParse(s);
-  if (v == null) return null;
+  // A number too long for a double reads as infinity, which cannot be
+  // saved as JSON. Treat it as no number.
+  if (v == null || !v.isFinite) return null;
   return negative ? -v : v;
 }
 

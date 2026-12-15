@@ -31,7 +31,14 @@ List<List<String>> readXlsx(List<int> bytes) {
   }
   String? text(String name) {
     final f = zip.findFile(name);
-    return f == null ? null : utf8.decode(f.content);
+    if (f == null) return null;
+    // The size comes from the file's own directory, and the archive
+    // package never unpacks an entry past it, so checking it first keeps
+    // a small, highly compressed file from filling memory.
+    if (f.size > maxPartBytes) {
+      throw const XlsxException('This spreadsheet is too large to import.');
+    }
+    return utf8.decode(f.content);
   }
 
   try {
@@ -79,11 +86,21 @@ List<String> _sharedStrings(String? xml) {
   ];
 }
 
+/// The largest part of an .xlsx file that import unpacks, such as the
+/// sheet or its shared text. Import reads at most four parts. A sheet this
+/// size holds well over 100,000 rows.
+const maxPartBytes = 20 * 1024 * 1024;
+
+/// Excel and LibreOffice stop at column XFD, the 16,384th.
+const maxColumns = 16384;
+
 int _columnIndex(String ref) {
   var n = 0;
   for (final c in ref.codeUnits) {
     if (c < 65 || c > 90) break;
     n = n * 26 + (c - 64);
+    // Stop early so a crafted reference cannot overflow.
+    if (n > maxColumns) break;
   }
   return n - 1;
 }
@@ -96,6 +113,10 @@ List<List<String>> _readSheet(XmlDocument doc, List<String> shared) {
     for (final c in row.findElements('c')) {
       final ref = c.getAttribute('r');
       final col = ref == null ? next : _columnIndex(ref);
+      // A cell far to the right would make every row that wide.
+      if (col >= maxColumns) {
+        throw const XlsxException('This spreadsheet has too many columns.');
+      }
       next = col + 1;
       final type = c.getAttribute('t');
       String value;
@@ -217,13 +238,16 @@ String _columnName(int index) {
 }
 
 /// Escapes XML and drops characters XML 1.0 can't hold: control
-/// characters, U+FFFE, U+FFFF and unpaired surrogates.
+/// characters, U+FFFE, U+FFFF and unpaired surrogates. A carriage return
+/// is written as a character reference, because a reader turns a literal
+/// one into a line feed.
 String _escape(String s) => s
     .replaceAll(_notXml, '')
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+    .replaceAll('"', '&quot;')
+    .replaceAll('\r', '&#13;');
 
 final _notXml = RegExp(
   r'[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]'

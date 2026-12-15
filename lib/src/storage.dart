@@ -47,8 +47,19 @@ class FileStorage implements Storage {
     }
   }
 
+  /// Saves run one at a time, in the order they were asked for. Two at
+  /// once would share the temporary file, and one of them would fail.
+  Future<void> _saving = Future.value();
+
   @override
-  Future<void> save(AppData data) async {
+  Future<void> save(AppData data) {
+    final next = _saving.then((_) => _write(data));
+    // A failed save is reported to its caller, and later saves still run.
+    _saving = next.catchError((Object _) {});
+    return next;
+  }
+
+  Future<void> _write(AppData data) async {
     await directory.create(recursive: true);
     // Write a new file and swap it in, so a crash never leaves half a file.
     final tmp = File('${file.path}.tmp');

@@ -28,6 +28,13 @@ class BackupException implements Exception {
 const encryptedFormat = 'worthly-encrypted';
 const defaultIterations = 210000;
 
+/// The most key-derivation rounds a backup may ask for. The file says how
+/// many to use, and the rounds run before the password can be checked, so
+/// this limit is the most work a damaged or crafted file can cause. Ten
+/// times the default leaves room to raise the default later; Worthly has
+/// only ever written [defaultIterations].
+const maxIterations = 10 * defaultIterations;
+
 /// File name for a backup made on [now], such as
 /// `worthly-backup-2026-12-01.json`.
 String backupFileName(DateTime now, {bool encrypted = false}) =>
@@ -43,6 +50,8 @@ Future<Uint8List> encodeEncrypted(
   int iterations = defaultIterations,
   Random? random,
 }) async {
+  // Restore refuses any other count, so never write one.
+  RangeError.checkValueInInterval(iterations, 1, maxIterations, 'iterations');
   final rnd = random ?? Random.secure();
   final salt = List<int>.generate(16, (_) => rnd.nextInt(256));
   final nonce = List<int>.generate(12, (_) => rnd.nextInt(256));
@@ -117,6 +126,9 @@ Future<Map<String, dynamic>> _decrypt(
       throw const FormatException();
     }
     iterations = w['iterations'] as int;
+    if (iterations < 1 || iterations > maxIterations) {
+      throw const FormatException();
+    }
     salt = base64Decode(w['salt'] as String);
     nonce = base64Decode(w['nonce'] as String);
     data = base64Decode(w['data'] as String);

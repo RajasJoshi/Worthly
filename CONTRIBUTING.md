@@ -33,6 +33,20 @@ welcome.
 - The analyzer runs with strict casts, strict inference and extra lint
   rules (`analysis_options.yaml`). Fix a finding rather than silencing it;
   if an `// ignore:` is really needed, say why on the same line.
+- Tests live in `test/`. Besides plain unit and widget tests there are:
+  - **Mock tests** (`test/mocks/`), which use
+    [mocktail](https://pub.dev/packages/mocktail) to make storage, the rate
+    source, the device or the unlock prompt fail in ways a fake can't.
+  - **Fuzz tests** (`test/fuzz/`, tag `fuzz`), which feed the parsers
+    thousands of random and mutated inputs and check that they only fail
+    with the app's own error types and read back what was written. Every
+    `flutter test` runs 200 inputs per target; set `WORTHLY_FUZZ_RUNS` for
+    more, and `WORTHLY_FUZZ_SEED` to replay a failure. A weekly workflow runs
+    many more with a new seed.
+  - Coverage: `flutter test --coverage`, then
+    `dart run tool/coverage.dart`. CI fails if line coverage drops below
+    75%.
+
 - If you change a workflow in `.github/workflows/`, CI also checks it with
   [actionlint](https://github.com/rhysd/actionlint) and
   [zizmor](https://docs.zizmor.sh). Pin any new action to a full commit

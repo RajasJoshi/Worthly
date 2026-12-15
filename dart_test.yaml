@@ -1,0 +1,5 @@
+# Tags used in test/. See test/fuzz/fuzz.dart for the fuzz settings.
+tags:
+  fuzz:
+    # The weekly Fuzz workflow runs many more inputs.
+    timeout: 30m

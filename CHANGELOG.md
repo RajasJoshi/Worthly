@@ -36,6 +36,24 @@ uses [Semantic Versioning](https://semver.org/).
   decimals.
 - Saving a backup or an export now says so when the file can't be written,
   instead of failing without a message.
+- Saving no longer fails when two changes happen at the same moment, such as
+  flipping two settings quickly.
+- A number too long to store (hundreds of digits) is no longer accepted as
+  an amount, so it can't stop the app from saving.
+- CSV import picks the right separator when the first row has commas,
+  semicolons or line breaks inside quotes.
+- Importing an .xlsx file with a cell far beyond column XFD is refused
+  instead of using a huge amount of memory.
+- Importing an .xlsx file whose sheet unpacks to more than 20 MB is refused,
+  so a small, highly compressed file can't fill memory.
+- A damaged or crafted backup can no longer ask for more than ten times the
+  usual password work, and a file holding an infinite number is refused.
+  Making a backup checks the same limit, so it never writes one that restore
+  would refuse.
+- Exchange rates out of a number's range are left out instead of being
+  saved as zero or infinity.
+- Excel export keeps a carriage return in an item name instead of turning
+  it into a line feed.
 
 ### Compatibility
 
@@ -56,6 +74,11 @@ uses [Semantic Versioning](https://semver.org/).
   repository.
 - CI and release builds use exactly the versions in `pubspec.lock`.
 - Dependabot waits 7 days before proposing a new version.
+- Mock tests with mocktail for storage, the rate source, the device and the
+  unlock prompt.
+- Fuzz tests for CSV and .xlsx import and export, backups, saved data,
+  rates and amount and date parsing, with a weekly Fuzz workflow.
+- CI reports line coverage and fails below 75%.
 
 ## 1.0.1
 
