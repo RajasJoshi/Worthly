@@ -75,6 +75,11 @@ uses [Semantic Versioning](https://semver.org/).
 - Fuzz tests for CSV and .xlsx import and export, backups, saved data,
   rates and amount and date parsing, with a weekly Fuzz workflow.
 - CI reports line coverage and fails below 75%.
+- Each release comes with an SBOM, a list of everything the app is built
+  from, in CycloneDX and SPDX formats. The release stops if any of it has a
+  known vulnerability.
+- A Dependency check workflow looks up every package in `pubspec.lock` in
+  the OSV vulnerability database on each pull request and weekly.
 
 ## 1.0.1
 

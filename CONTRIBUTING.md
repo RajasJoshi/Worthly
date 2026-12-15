@@ -25,7 +25,7 @@ welcome.
 - Run these before opening a pull request; CI runs the same checks:
 
   ```sh
-  dart format lib test
+  dart format lib test tool
   flutter analyze --fatal-infos
   flutter test
   ```
@@ -52,6 +52,12 @@ welcome.
   [zizmor](https://docs.zizmor.sh). Pin any new action to a full commit
   SHA with its version in a comment, and give each job only the
   permissions it needs.
+
+- Adding or updating a dependency: the **Dependency check** workflow
+  checks `pubspec.lock` against the [OSV](https://osv.dev) vulnerability
+  database on every pull request and weekly. `dart run tool/sbom.dart`
+  writes the SBOM (the list of everything the app is built from) to
+  `build/sbom/`; see [docs/RELEASING.md](docs/RELEASING.md).
 
 - Write user-facing text in plain, short sentences, the way the existing
   screens do. Use the true minus sign (−) for negative amounts.

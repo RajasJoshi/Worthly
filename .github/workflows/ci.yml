@@ -30,7 +30,7 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get --enforce-lockfile
-      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: dart format --output=none --set-exit-if-changed lib test tool
       # Infos fail the build too, so new lint findings are fixed, not
       # left to pile up.
       - run: flutter analyze --fatal-infos --fatal-warnings
@@ -52,6 +52,9 @@ jobs:
       - run: flutter test --coverage
       - name: Coverage
         run: dart run tool/coverage.dart --min 75
+      # The Release workflow attaches an SBOM; make sure it can be written.
+      - name: SBOM
+        run: dart run tool/sbom.dart
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage

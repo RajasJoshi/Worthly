@@ -14,6 +14,16 @@ reproduce it and which version and platform you used.
 You should hear back within a week. Once a fix is released, the report can
 be made public, with credit if you want it.
 
+## What the project checks
+
+- Every release includes an SBOM (CycloneDX and SPDX), the list of what the
+  app is built from, so you can check it against your own vulnerability
+  feeds. See [docs/RELEASING.md](docs/RELEASING.md).
+- Dependencies are checked against the [OSV](https://osv.dev) database on
+  every pull request, weekly, and before each release.
+- The file parsers (CSV and .xlsx import, backups, saved data) are fuzz
+  tested on every change and more deeply each week.
+
 ## Scope
 
 Things we especially want to hear about:
