@@ -68,6 +68,16 @@ void main() {
     }
   });
 
+  test('a backup is never written with a count restore would refuse', () async {
+    for (final n in [0, -1, maxIterations + 1]) {
+      await expectLater(
+        encodeEncrypted(AppData(), 'pw', iterations: n),
+        throwsRangeError,
+        reason: '$n',
+      );
+    }
+  });
+
   test('data holding an infinite number is refused when read', () {
     final json =
         '{"format":"worthly","version":1,"entries":[{"id":"a",'
