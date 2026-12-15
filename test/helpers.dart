@@ -40,11 +40,11 @@ class SocketExceptionLike implements Exception {
 }
 
 class FakeDevice implements Device {
-  FakeDevice({this.canLock = true, this.unlockResult = true});
+  FakeDevice({this.canLock = true, this.unlockResult = UnlockResult.unlocked});
 
   @override
   bool canLock;
-  bool unlockResult;
+  UnlockResult unlockResult;
   int unlockCalls = 0;
   PickedFile? nextPick;
   final saved = <String, Uint8List>{};
@@ -68,7 +68,7 @@ class FakeDevice implements Device {
   }
 
   @override
-  Future<bool> unlock(String reason) async {
+  Future<UnlockResult> unlock(String reason) async {
     unlockCalls++;
     return unlockResult;
   }

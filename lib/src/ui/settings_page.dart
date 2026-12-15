@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
+import '../device.dart';
 import '../model.dart';
 import '../money.dart';
 import 'flows.dart';
@@ -132,8 +133,9 @@ class SettingsPage extends StatelessWidget {
                   value: s.lockApp && state.lockAvailable,
                   onChanged: state.lockAvailable
                       ? (v) async {
-                          final ok = await state.setLock(v);
-                          if (!ok && context.mounted) {
+                          final result = await state.setLock(v);
+                          if (result != UnlockResult.unlocked &&
+                              context.mounted) {
                             showSnack(context, 'The lock was not turned on.');
                           }
                         }
