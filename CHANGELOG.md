@@ -44,6 +44,8 @@ uses [Semantic Versioning](https://semver.org/).
   semicolons or line breaks inside quotes.
 - Importing an .xlsx file with a cell far beyond column XFD is refused
   instead of using a huge amount of memory.
+- Importing an .xlsx file whose sheet unpacks to more than 20 MB is refused,
+  so a small, highly compressed file can't fill memory.
 - A damaged or crafted backup can no longer ask for more than ten times the
   usual password work, and a file holding an infinite number is refused.
   Making a backup checks the same limit, so it never writes one that restore

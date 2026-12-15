@@ -6,6 +6,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,6 +54,59 @@ void main() {
       ),
     );
     expect(() => readXlsx(zip), throwsA(isA<XlsxException>()));
+  });
+
+  group('a small file that unpacks to a huge sheet is refused', () {
+    const ns =
+        'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+    // About 40 MB of sheet that packs down to under 1 MB.
+    final huge = Uint8List.fromList(
+      utf8.encode(
+        '<worksheet $ns><sheetData>'
+        '${'<row><c t="inlineStr"><is><t>x</t></is></c></row>' * 800000}'
+        '</sheetData></worksheet>',
+      ),
+    );
+    late Uint8List zip;
+
+    setUpAll(() {
+      zip = Uint8List.fromList(
+        ZipEncoder().encode(
+          Archive()
+            ..add(ArchiveFile('xl/worksheets/sheet1.xml', huge.length, huge)),
+        ),
+      );
+      expect(zip.length, lessThan(1024 * 1024));
+    });
+
+    test('when it says how large it is', () {
+      expect(
+        () => readXlsx(zip),
+        throwsA(
+          isA<XlsxException>().having(
+            (e) => e.message,
+            'message',
+            contains('too large'),
+          ),
+        ),
+      );
+    });
+
+    test('when it claims to be small', () {
+      // Rewrite the unpacked size in both zip headers to 1,000 bytes. The
+      // archive package stops unpacking there, so the read fails quickly
+      // instead of building the 40 MB sheet.
+      final lying = Uint8List.fromList(zip);
+      final view = ByteData.sublistView(lying);
+      for (var i = 0; i + 4 <= lying.length; i++) {
+        final sig = view.getUint32(i, Endian.little);
+        if (sig == 0x04034b50) view.setUint32(i + 22, 1000, Endian.little);
+        if (sig == 0x02014b50) view.setUint32(i + 24, 1000, Endian.little);
+      }
+      final watch = Stopwatch()..start();
+      expect(() => readXlsx(lying), throwsA(isA<XlsxException>()));
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
   });
 
   test('a backup asking for absurd key-derivation work is refused', () async {

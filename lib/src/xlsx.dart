@@ -31,7 +31,14 @@ List<List<String>> readXlsx(List<int> bytes) {
   }
   String? text(String name) {
     final f = zip.findFile(name);
-    return f == null ? null : utf8.decode(f.content);
+    if (f == null) return null;
+    // The size comes from the file's own directory, and the archive
+    // package never unpacks an entry past it, so checking it first keeps
+    // a small, highly compressed file from filling memory.
+    if (f.size > maxPartBytes) {
+      throw const XlsxException('This spreadsheet is too large to import.');
+    }
+    return utf8.decode(f.content);
   }
 
   try {
@@ -78,6 +85,11 @@ List<String> _sharedStrings(String? xml) {
       si.findAllElements('t').map((t) => t.innerText).join(),
   ];
 }
+
+/// The largest part of an .xlsx file that import unpacks, such as the
+/// sheet or its shared text. Import reads at most four parts. A sheet this
+/// size holds well over 100,000 rows.
+const maxPartBytes = 20 * 1024 * 1024;
 
 /// Excel and LibreOffice stop at column XFD, the 16,384th.
 const maxColumns = 16384;
