@@ -55,8 +55,19 @@ uses [Semantic Versioning](https://semver.org/).
 - Excel export keeps a carriage return in an item name instead of turning
   it into a line feed.
 
+### Security
+
+- The app lock no longer opens without asking on a device with no screen
+  lock or Windows Hello. On such a device the lock can't be turned on, and
+  Settings says why. If the lock was already on and the device's screen lock
+  is removed, Worthly stays locked and asks you to set one up again; nothing
+  is deleted.
+
 ### Compatibility
 
+- If you turned the app lock on in 1.0 on a device without a screen lock or
+  Windows Hello, Worthly now stays locked until you set one up in the
+  device settings. Your data is kept.
 - Data and backup files from 1.0 open as before, with every item as "Other
   assets" or "Other debts". Files saved by this version still open in 1.0,
   which ignores the types. If you edit and save them again in 1.0, the
