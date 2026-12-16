@@ -63,25 +63,53 @@ package too (F-Droid, Flathub, the Mac App Store, the Microsoft Store).
 ## SBOM and known vulnerabilities
 
 Each draft release includes an SBOM (software bill of materials), the list
-of what the app is built from, in two standard formats:
+of what the app is built from, for each platform, in two standard formats:
 
-- `worthly-<tag>-sbom.cdx.json` (CycloneDX 1.6)
-- `worthly-<tag>-sbom.spdx.json` (SPDX 2.3)
+- `worthly-<tag>-<platform>-sbom.cdx.json` (CycloneDX 1.6)
+- `worthly-<tag>-<platform>-sbom.spdx.json` (SPDX 2.3)
 
-They list the Flutter and Dart SDKs, every Dart package the app uses at run
-time (test-only packages are left out) with the SHA-256 of each package
-archive from `pubspec.lock` and its licence, and the Android libraries that
-plugins pull in, taken from Gradle. Libraries built into the Flutter engine,
-and native libraries of plugins on Windows, Linux and macOS, are not listed;
-the files say so. Both files are covered by `SHA256SUMS.txt`.
+where `<platform>` is `android`, `linux`, `windows` or `macos`. Each one
+lists:
 
-To write them locally: `flutter pub get`, then `dart run tool/sbom.dart`
-(files go to `build/sbom/`). The options are described at the top of
-`tool/sbom.dart`.
+- the Flutter and Dart SDKs, and every Dart package the app uses at run
+  time (test-only packages are left out) with the SHA-256 of each package
+  archive from `pubspec.lock` and its licence. The Dart packages are the
+  same in all four, so each also has the plugin packages that only another
+  platform uses;
+- which Flutter plugins build native code for that platform;
+- the files attached to the release for that platform (the APK and AAB,
+  the Linux tar.gz, the Windows zip or the macOS zip) with their SHA-256,
+  and inside each, every file with code: executables, libraries, Android
+  `.dex` files and the Flutter engine's ICU data, with its SHA-256 and what
+  it is built from (the app, the Flutter engine or a plugin);
+- on Android, the Android libraries that plugins pull in, taken from
+  Gradle; on macOS, any pods or Swift packages the build resolved.
 
-Before the draft release is made, the workflow checks the SBOM with
-[osv-scanner](https://google.github.io/osv-scanner/) against the OSV
-vulnerability database, and stops if anything matches. Usually the fix is
+Not listed: libraries built into the Flutter engine (their licences are in
+the app's `NOTICES` file, but not their versions), and system libraries the app loads from the device or
+computer, such as GTK on Linux or the Visual C++ runtime on Windows. The
+files say so. All of them are covered by `SHA256SUMS.txt`.
+
+If the workflow warns that a file in a release doesn't match anything, a
+plugin or a build change has added a library the SBOM can't name. The file
+is still listed with its SHA-256, as built from `unknown`; check where it
+comes from, and if it's a plugin's, add the rule for it to
+`ownerOfBundledFile` in `tool/src/bundle.dart`.
+
+To write the SBOM locally: `flutter pub get`, then `dart run tool/sbom.dart`
+(files go to `build/sbom/`). For one platform, add `--platform linux` and
+`--artifact` with the file to describe. The options are described at the
+top of `tool/sbom.dart`.
+
+Before the draft release is made, the workflow checks each platform's SBOM
+with [osv-scanner](https://google.github.io/osv-scanner/) against the OSV
+vulnerability database, and stops if anything matches. Each platform is a
+job of its own, so the run shows every platform's result even when one
+fails. osv-scanner checks what has a package URL in an ecosystem OSV
+covers: the Dart packages, the Android libraries and Swift packages. OSV
+has no database for CocoaPods, the Flutter engine or the files inside the
+release, so it skips those (it prints a line for each file); for the
+engine, watch Flutter's security advisories on GitHub. Usually the fix is
 to update that package (`flutter pub upgrade <name>`) and tag again. If a
 finding does not affect Worthly, record that in `osv-scanner.toml` at the
 top of the repository, with a reason and an end date so it is looked at

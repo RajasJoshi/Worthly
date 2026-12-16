@@ -99,6 +99,16 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev
       - run: flutter pub get --enforce-lockfile
       - run: flutter build linux --release
+      # The Release workflow writes an SBOM for each platform from the files
+      # it attaches. Try it on this build, so a new library in the bundle
+      # (a warning here) or a broken SBOM shows up before a release.
+      - name: SBOM of the Linux build
+        run: |
+          tar -czf "$RUNNER_TEMP/worthly-linux-x64.tar.gz" -C build/linux/x64/release bundle
+          dart run tool/sbom.dart --platform linux \
+            --artifact "$RUNNER_TEMP/worthly-linux-x64.tar.gz" \
+            --cyclonedx build/sbom/worthly-linux.cdx.json \
+            --spdx build/sbom/worthly-linux.spdx.json
 
   build-android:
     needs: [analyze, test]

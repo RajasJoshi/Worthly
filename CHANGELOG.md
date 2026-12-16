@@ -42,6 +42,12 @@ uses [Semantic Versioning](https://semver.org/).
   before a restore are readable only by your user account, and so is the
   folder they are in. Files written by earlier versions are closed up the
   next time the app opens.
+- Each platform's download now has its own SBOM and vulnerability check:
+  Android, Linux, Windows and macOS, not only the Dart and Android parts.
+  Each SBOM also lists the files with code inside that download (the app,
+  the Flutter engine and the plugins' native libraries) with their SHA-256
+  and what each is built from. The files are named
+  `worthly-<tag>-<platform>-sbom.cdx.json` and `.spdx.json`.
 
 ### Changed
 
