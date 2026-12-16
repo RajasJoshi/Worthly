@@ -6,11 +6,59 @@
    after `+` must go up with every Play Store upload) and `appVersion` in
    `lib/src/config.dart`. A test checks they match.
 2. Move the **Unreleased** notes in `CHANGELOG.md` under a heading for the
-   new version.
+   new version, written exactly as `## 1.1.0`. The release notes are taken
+   from that section, and the app shows them when it offers the update.
 3. Run `flutter analyze` and `flutter test`.
-4. Tag the release, for example `v1.1.0`, and push the tag. The **Release**
-   workflow builds Android, Linux, Windows and macOS and attaches the files
-   to a draft GitHub release. Check the draft, then publish it.
+4. Tag the release, for example `v1.1.0`, and push the tag. The tag must
+   match `version:` in `pubspec.yaml`, or the workflow stops. The
+   **Release** workflow builds Android, Linux, Windows and macOS and
+   attaches the files to a draft GitHub release. Check the draft, then
+   publish it. Installed copies see the update only once it is published.
+
+## In-app updates
+
+The copies on the GitHub release check for a newer release when they open
+(Settings > App > Check for updates turns it off). The app asks
+`https://api.github.com/repos/RajasJoshi/worthly/releases/latest`, which
+skips drafts and pre-releases, and compares the tag with its own version.
+
+- **Android** downloads `worthly-<tag>-android.apk`, checks its size and
+  its SHA-256 in `SHA256SUMS.txt`, and hands it to Android's installer,
+  which asks the user to confirm. Android installs it only if it is signed
+  with the same key as the installed app.
+- **Windows, macOS and Linux** open the release page; the user downloads
+  and replaces the app as before.
+
+So the updater keeps working, keep the asset names
+`worthly-<tag>-android.apk`, `-linux-x64.tar.gz`, `-windows-x64.zip`,
+`-macos.zip` and `SHA256SUMS.txt` that the Release workflow makes. The
+checksum catches a broken or cut-off download. It does not protect against
+someone who can change the release itself, which is why Android's own
+signature check matters: guard the upload key.
+
+The first version with the updater can't install itself, so people on
+1.1.0 or earlier update by hand once. Copies of 1.0.0 are signed with the
+debug key, so Android refuses the update; the app explains how to back up,
+reinstall and restore.
+
+### Builds for app stores
+
+App stores update the app themselves and don't allow it to install its own
+updates (Google Play restricts `REQUEST_INSTALL_PACKAGES`). Build for a
+store with:
+
+```sh
+flutter build appbundle --release --dart-define=WORTHLY_UPDATES=false \
+  --android-project-arg=worthly.store=true
+```
+
+`WORTHLY_UPDATES=false` removes the check, its setting and the update
+notice. `worthly.store=true` merges `android/app/src/store/AndroidManifest.xml`
+into the release build, which removes the install permission and the
+updater's receiver. The Release workflow builds the `.aab` this way, and CI
+checks that the permission is in the GitHub build and not in the store
+build. Use `--dart-define=WORTHLY_UPDATES=false` for every other store or
+package too (F-Droid, Flathub, the Mac App Store, the Microsoft Store).
 
 ## SBOM and known vulnerabilities
 
@@ -98,7 +146,9 @@ no other, and stops if not.
 
 ## Google Play
 
-- Upload the `.aab` from `build/app/outputs/bundle/release/`.
+- Upload the `.aab` from the GitHub release, or build it as described
+  under [Builds for app stores](#builds-for-app-stores). Never upload an
+  APK from the GitHub release: it has the in-app updater.
 - Store text, data-safety answers and graphics are in
   [STORE_LISTING.md](STORE_LISTING.md). The privacy policy is
   [PRIVACY.md](../PRIVACY.md); Play needs it at a public URL, such as the
@@ -110,7 +160,10 @@ no other, and stops if not.
 
 The app has no proprietary dependencies, trackers or ads, so it should fit
 F-Droid's inclusion policy. F-Droid builds from source; follow
-https://f-droid.org/docs/Submitting_to_F-Droid_Quick_Start_Guide/.
+https://f-droid.org/docs/Submitting_to_F-Droid_Quick_Start_Guide/. Its build
+recipe should pass the flags under
+[Builds for app stores](#builds-for-app-stores), since F-Droid updates the
+app itself.
 
 ## macOS and Windows stores
 

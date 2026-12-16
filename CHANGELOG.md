@@ -51,6 +51,15 @@ uses [Semantic Versioning](https://semver.org/).
 - Restoring a backup keeps only the five newest copies of the data it
   replaced, instead of one copy per restore forever.
 
+### Development
+
+- The GitHub release notes are this version's section of the changelog.
+- The release stops if the tag doesn't match the version in
+  `pubspec.yaml`.
+- The `.aab` on the release is built for app stores, without the in-app
+  updater. CI checks that the install permission is in the GitHub build
+  and not in the store build.
+
 ## 1.1.0
 
 ### Added

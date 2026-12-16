@@ -32,6 +32,16 @@ jobs:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
+      # The in-app updater compares the release's tag with the version the
+      # app was built with, so they must match, or every copy would keep
+      # offering itself the same update.
+      - name: Check the tag matches the app version
+        run: |
+          version=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' pubspec.yaml)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match version $version in pubspec.yaml."
+            exit 1
+          fi
       - run: flutter pub get --enforce-lockfile
       # A release is always signed with the upload key. If any secret is
       # missing, stop here instead of shipping a debug-signed build, which
@@ -65,7 +75,11 @@ jobs:
             -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" \
             | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/upload-cert.sha256"
       - run: flutter build apk --release
-      - run: flutter build appbundle --release
+      # The .aab is for app stores, which update the app themselves, so it
+      # leaves out the in-app updater (see docs/RELEASING.md).
+      - run: |
+          flutter build appbundle --release --dart-define=WORTHLY_UPDATES=false \
+            --android-project-arg=worthly.store=true
       # Check that both files carry the upload key's certificate and nothing
       # else, so a build that quietly fell back to the debug key never ships.
       - name: Check the signing certificate
@@ -252,8 +266,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -o pipefail
           cd dist && sha256sum -- * > SHA256SUMS.txt && cd ..
+          # The notes are this version's part of CHANGELOG.md. The app shows
+          # them when it offers the update, up to the --- line.
+          version=${GITHUB_REF_NAME#v}
+          awk -v v="$version" '$0 == "## " v {on=1; next} on && /^## / {exit} on {print}' \
+            CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md has no \"## $version\" section."
+            exit 1
+          fi
+          {
+            echo
+            echo "---"
+            echo
+            echo "The macOS app is not notarised; right-click it and choose Open the first time."
+          } >> "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" dist/* \
             --draft \
-            --title "Worthly ${GITHUB_REF_NAME#v}" \
-            --notes "See CHANGELOG.md for what changed. The macOS app is not notarised; right-click it and choose Open the first time."
+            --title "Worthly $version" \
+            --notes-file "$RUNNER_TEMP/notes.md"

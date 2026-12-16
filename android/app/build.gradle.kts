@@ -16,6 +16,13 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// App store builds update through the store, which doesn't allow an app
+// to install its own updates. Build them with
+// --android-project-arg=worthly.store=true (and
+// --dart-define=WORTHLY_UPDATES=false) to leave out the permission and the
+// receiver the in-app updater needs. See docs/RELEASING.md.
+val storeBuild = providers.gradleProperty("worthly.store").orNull == "true"
+
 android {
     namespace = "io.github.rajasjoshi.worthly"
     compileSdk = flutter.compileSdkVersion
@@ -50,6 +57,10 @@ android {
                 storePassword = keystoreProperties["storePassword"] as String
             }
         }
+    }
+
+    if (storeBuild) {
+        sourceSets.getByName("release").manifest.srcFile("src/store/AndroidManifest.xml")
     }
 
     buildTypes {
