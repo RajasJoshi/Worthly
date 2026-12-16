@@ -17,6 +17,15 @@ uses [Semantic Versioning](https://semver.org/).
   work. On Android 12 and earlier it is on while the app lock or "Hide
   amounts on opening" is on, and then screenshots of Worthly are blocked
   too, because Android has no other way to do it there.
+- On Linux and macOS, the data file, its temporary file and the copies kept
+  before a restore are readable only by your user account, and so is the
+  folder they are in. Files written by earlier versions are closed up the
+  next time the app opens.
+
+### Changed
+
+- Restoring a backup keeps only the five newest copies of the data it
+  replaced, instead of one copy per restore forever.
 
 ## 1.1.0
 
