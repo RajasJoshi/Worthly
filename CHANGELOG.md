@@ -26,6 +26,13 @@ uses [Semantic Versioning](https://semver.org/).
   cancel it; if you hide the window, the Log shows the progress. On Windows, macOS and Linux, Update opens the release page.
   The check sends nothing about you or your data, and Settings > App >
   Check for updates turns it off. Builds for app stores leave it out.
+- Breakdown shows growth by type over 6 months, a year or all entries. Each
+  type, such as stocks and funds or a mortgage, shows what it did to your
+  net worth, with a percentage for what you own, and how much of that came
+  from the balances themselves and how much from exchange rates. Tap a type
+  to see its chart. A debt counts by what it did to net worth, so paying it
+  down shows as a rise. Screen readers read each type as one button, and
+  the rows wrap with large text.
 
 ### Security
 

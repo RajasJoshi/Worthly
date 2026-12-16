@@ -10,19 +10,24 @@ import 'theme.dart';
 
 typedef ChartPoint = ({DateTime date, double net});
 
-/// A line chart of net worth over time. The axis starts at zero (or below,
-/// if net worth was negative). Tap or hover a point to see its value.
+/// A line chart of net worth, or of one type's total, over time. The axis
+/// starts at zero (or below, if net worth was negative). Tap or hover a
+/// point to see its value.
 class NetWorthChart extends StatefulWidget {
   const NetWorthChart({
     super.key,
     required this.points,
     required this.format,
     this.height = 220,
+    this.label = 'Net worth',
   });
 
   final List<ChartPoint> points;
   final String Function(double) format;
   final double height;
+
+  /// What the line shows, for screen readers, such as "Stocks and funds".
+  final String label;
 
   @override
   State<NetWorthChart> createState() => _NetWorthChartState();
@@ -85,9 +90,12 @@ class _NetWorthChartState extends State<NetWorthChart> {
                     onTapDown: (d) => setState(
                       () => _selected = _nearest(d.localPosition, size),
                     ),
+                    // Its own node, so a screen reader doesn't run it into
+                    // the text around it.
                     child: Semantics(
+                      container: true,
                       label:
-                          'Net worth chart, ${pts.length} entries, from '
+                          '${widget.label} chart, ${pts.length} entries, from '
                           '${widget.format(pts.first.net)} on ${formatDate(pts.first.date)} '
                           'to ${widget.format(pts.last.net)} on ${formatDate(pts.last.date)}.',
                       child: Stack(
