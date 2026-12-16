@@ -94,9 +94,10 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           aab=build/app/outputs/bundle/release/app-release.aab
           "$build_tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/apk-certs.txt"
-          # Newer apksigner versions name signers "Signer #1" or by SDK range,
-          # such as "Signer (minSdkVersion=24, maxSdkVersion=32)", so match both.
-          apk_certs=$(sed -n 's/^Signer .*certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-certs.txt" | sort -u)
+          # apksigner names signers in several ways, such as "Signer #1",
+          # "V2 Signer:" or "Signer (minSdkVersion=24, maxSdkVersion=32)",
+          # so take every line that ends in a certificate SHA-256 digest.
+          apk_certs=$(sed -n 's/^.*Signer.* certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-certs.txt" | sort -u)
           # An .aab is signed like a jar, so keytool can read its certificate.
           # It prints the digest as colon-separated hex.
           aab_certs=$(keytool -printcert -jarfile "$aab" \
