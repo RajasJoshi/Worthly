@@ -92,6 +92,12 @@ class _EntryPageState extends State<EntryPage> {
   bool saving = false;
   bool _started = false;
 
+  /// What the entry held when the screen opened, to tell whether anything
+  /// was changed since. Rates fetched for a new entry don't count; rates
+  /// the user typed do.
+  late String _opened;
+  bool _ratesTyped = false;
+
   bool get editing => widget.existing != null;
 
   @override
@@ -116,6 +122,50 @@ class _EntryPageState extends State<EntryPage> {
       }
       unawaited(_fetch());
     }
+    _opened = _snapshot();
+  }
+
+  String _snapshot() => [
+    date.toIso8601String(),
+    for (final r in rows) ...[
+      r.name.text,
+      r.value.text,
+      r.currency,
+      r.type.name,
+      r.kind?.id ?? '',
+    ],
+  ].join('\u0000');
+
+  bool get changed => _ratesTyped || _snapshot() != _opened;
+
+  /// Back, the back gesture and Cancel come here when something changed.
+  Future<void> _confirmLeave() async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(editing ? 'Discard your changes?' : 'Discard this entry?'),
+        content: Text(
+          editing
+              ? 'Your changes to the entry for ${formatDate(date)} will be lost.'
+              : 'The values you typed for ${formatDate(date)} will be lost.',
+        ),
+        actions: [
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Discard'),
+          ),
+          FilledButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep editing'),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -221,7 +271,10 @@ class _EntryPageState extends State<EntryPage> {
           rates: rates,
           home: state.home,
           currencies: usedCurrencies,
-          onChanged: (r) => setState(() => rates = r),
+          onChanged: (r) => setState(() {
+            rates = r;
+            _ratesTyped = true;
+          }),
           onFetch: () async {
             await _fetch();
             return rates;
@@ -307,8 +360,18 @@ class _EntryPageState extends State<EntryPage> {
   Widget build(BuildContext context) {
     AppScope.of(context); // rebuild when amounts are hidden or shown
     final wide = isWide(context);
-    final c = context.colors;
     final miss = missing;
+    return PopScope(
+      canPop: !changed,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_confirmLeave());
+      },
+      child: _scaffold(context, wide, miss),
+    );
+  }
+
+  Widget _scaffold(BuildContext context, bool wide, Set<String> miss) {
+    final c = context.colors;
     return Scaffold(
       appBar: AppBar(
         title: Text(editing ? 'Edit entry' : 'New entry'),
@@ -385,7 +448,7 @@ class _EntryPageState extends State<EntryPage> {
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               TextButton(
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () => Navigator.of(context).maybePop(),
                 child: const Text('Cancel'),
               ),
               const SizedBox(width: 8),

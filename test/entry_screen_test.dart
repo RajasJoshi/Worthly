@@ -3,6 +3,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:worthly/src/ui/entry_page.dart';
 
 import 'widget_test.dart' show pumpApp, sample;
 
@@ -101,6 +102,86 @@ void main() {
       expect(
         state.entries.last.items.map((i) => i.name),
         containsAll(['Cash', 'Euro savings', 'Card']),
+      );
+    });
+  });
+
+  group('leaving an entry', () {
+    testWidgets('an unchanged entry closes without asking', (tester) async {
+      await pumpApp(tester, data: sample());
+      await openNewEntry(tester);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard this entry?'), findsNothing);
+      expect(find.byType(EntryPage), findsNothing);
+    });
+
+    testWidgets('a changed entry asks, and Keep editing keeps it', (
+      tester,
+    ) async {
+      final state = await pumpApp(tester, data: sample(), size: phone);
+      await openNewEntry(tester);
+      await tester.enterText(find.byType(TextField).first, '1300');
+      await tester.pumpAndSettle();
+
+      // The back button or gesture.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard this entry?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(find.text('New entry'), findsOneWidget);
+      expect(find.text('1300'), findsOneWidget);
+
+      // Cancel asks too, and Discard leaves without saving.
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard this entry?'), findsOneWidget);
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(find.byType(EntryPage), findsNothing);
+      expect(state.entries, hasLength(2));
+    });
+
+    testWidgets("saving and deleting don't ask", (tester) async {
+      final state = await pumpApp(tester, data: sample());
+      await tester.tap(find.text('Edit').first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Cash'), 'Wallet');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard your changes?'), findsNothing);
+      expect(state.entries.last.items.first.name, 'Wallet');
+
+      await tester.tap(find.text('Edit').first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Wallet'), 'Cash');
+      await tester.tap(find.text('Delete entry'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard your changes?'), findsNothing);
+      expect(state.entries, hasLength(1));
+    });
+
+    testWidgets('typed rates count as a change', (tester) async {
+      await pumpApp(tester, data: sample());
+      await tester.tap(find.text('Edit').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit rates'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, '1.2');
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard your changes?'), findsOneWidget);
+      expect(
+        find.text('Your changes to the entry for 1 Nov 2026 will be lost.'),
+        findsOneWidget,
       );
     });
   });
