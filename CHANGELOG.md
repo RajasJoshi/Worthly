@@ -33,6 +33,11 @@ uses [Semantic Versioning](https://semver.org/).
   to see its chart. A debt counts by what it did to net worth, so paying it
   down shows as a rise. Screen readers read each type as one button, and
   the rows wrap with large text.
+- Screen readers read the name of the item with each field and button on
+  the entry screen, such as "Value of HDFC PPF" or "Remove HDFC PPF", and
+  read hidden amounts as "hidden" instead of a row of dots. A problem when
+  saving is read out, and the field to fix gets the focus. Notices on the
+  Log are read out when they appear.
 
 ### Security
 
@@ -58,6 +63,18 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- On a phone, the entry screen has a number field on each item's row, with
+  the number keyboard. Next moves to the following item, and the change
+  since the last entry shows under the previous value as you type. Tap the
+  name to change the name, currency or type.
+- Leaving a new or edited entry with changes asks whether to discard them.
+  Keep editing is the default, and an entry with no changes closes as
+  before.
+- Every screen fits at large text sizes, up to 200%. Fixed widths grow with
+  the text, rows put the amount under the name when there is no room
+  beside it, and the Log's four cards go two by two when four would be too
+  narrow. On a narrow screen with large text, the chart range buttons
+  become a menu.
 - The Android app asks for permission to install apps, so it can install
   an update you chose to download. Android asks you to allow this the first
   time you update.
