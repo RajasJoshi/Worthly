@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## 1.2.0
+
 ### Added
 
 - Each change in net worth also shows as a percentage of the net worth it
@@ -23,9 +25,12 @@ uses [Semantic Versioning](https://semver.org/).
   what's new. On Android, Update downloads it, checks it against the
   release's checksums and hands it to Android's installer, which asks you
   to confirm. The update window shows the download's progress and can
-  cancel it; if you hide the window, the Log shows the progress. On Windows, macOS and Linux, Update opens the release page.
-  The check sends nothing about you or your data, and Settings > App >
-  Check for updates turns it off. Builds for app stores leave it out.
+  cancel it; if you hide the window, the Log shows the progress. On
+  Windows, macOS and Linux, Update opens the release page. The check sends
+  nothing about you or your data, and Settings > App > Check for updates
+  turns it off. Builds for app stores leave it out.
+- Copies of 1.1.0 and earlier can't update themselves, so install 1.2.0 by
+  hand once. Later versions arrive through the app.
 - Breakdown shows growth by type over 6 months, a year or all entries. Each
   type, such as stocks and funds or a mortgage, shows what it did to your
   net worth, with a percentage for what you own, and how much of that came
@@ -38,6 +43,32 @@ uses [Semantic Versioning](https://semver.org/).
   read hidden amounts as "hidden" instead of a row of dots. A problem when
   saving is read out, and the field to fix gets the focus. Notices on the
   Log are read out when they appear.
+
+### Changed
+
+- On a phone, the entry screen has a number field on each item's row, with
+  the number keyboard. Next moves to the following item, and the change
+  since the last entry shows under the previous value as you type. Tap the
+  name to change the name, currency or type.
+- Leaving a new or edited entry with changes asks whether to discard them.
+  Keep editing is the default, and an entry with no changes closes as
+  before.
+- Every screen fits at large text sizes, up to 200%. Fixed widths grow with
+  the text, rows put the amount under the name when there is no room
+  beside it, and the Log's four cards go two by two when four would be too
+  narrow. On a narrow screen with large text, the chart range buttons
+  become a menu.
+- The Android app asks for permission to install apps, so it can install
+  an update you chose to download. Android asks you to allow this the first
+  time you update.
+- Restoring a backup keeps only the five newest copies of the data it
+  replaced, instead of one copy per restore forever.
+
+### Fixed
+
+- Breakdown keeps the capitals in currency names when it says what a 1%
+  move in a currency does to your net worth, such as "the US dollar" or
+  "the Indian rupee", instead of "the uS dollar" or "the indian rupee".
 
 ### Security
 
@@ -60,26 +91,6 @@ uses [Semantic Versioning](https://semver.org/).
   the Flutter engine and the plugins' native libraries) with their SHA-256
   and what each is built from. The files are named
   `worthly-<tag>-<platform>-sbom.cdx.json` and `.spdx.json`.
-
-### Changed
-
-- On a phone, the entry screen has a number field on each item's row, with
-  the number keyboard. Next moves to the following item, and the change
-  since the last entry shows under the previous value as you type. Tap the
-  name to change the name, currency or type.
-- Leaving a new or edited entry with changes asks whether to discard them.
-  Keep editing is the default, and an entry with no changes closes as
-  before.
-- Every screen fits at large text sizes, up to 200%. Fixed widths grow with
-  the text, rows put the amount under the name when there is no room
-  beside it, and the Log's four cards go two by two when four would be too
-  narrow. On a narrow screen with large text, the chart range buttons
-  become a menu.
-- The Android app asks for permission to install apps, so it can install
-  an update you chose to download. Android asks you to allow this the first
-  time you update.
-- Restoring a backup keeps only the five newest copies of the data it
-  replaced, instead of one copy per restore forever.
 
 ### Development
 
