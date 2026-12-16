@@ -33,7 +33,8 @@ void main() {
       await tester.enterText(fields.at(0), '1210');
       await tester.pumpAndSettle();
       // Cash grew from 1,100 to 1,210.
-      expect(find.text(r'was $1,100 · +$110 (+10.0%)'), findsOneWidget);
+      expect(find.text(r'was $1,100'), findsOneWidget);
+      expect(find.text(r'+$110 (+10.0%)'), findsOneWidget);
 
       // Next goes to the following row's value.
       await tester.testTextInput.receiveAction(TextInputAction.next);
@@ -67,7 +68,8 @@ void main() {
       await tester.enterText(find.byType(TextField).at(2), '150');
       await tester.pumpAndSettle();
       // The card balance went down by 50, which is good news.
-      expect(find.text(r'was $200 · +$50'), findsOneWidget);
+      expect(find.text(r'was $200'), findsOneWidget);
+      expect(find.text(r'+$50'), findsOneWidget);
     });
 
     testWidgets('hidden amounts hide the fields and the change', (

@@ -112,7 +112,11 @@ class _EntryPageState extends State<EntryPage> {
 
   /// Whether items show as a table, as on computers, or as rows with the
   /// name above, as on phones.
-  bool _table(BuildContext context) => isWide(context);
+  /// The table needs about 900 px at normal text size, and more as text
+  /// grows. Below that, each item is a row like on a phone.
+  bool _table(BuildContext context) =>
+      isWide(context) &&
+      MediaQuery.sizeOf(context).width >= 900 * textFactor(context);
 
   @override
   void didChangeDependencies() {
@@ -400,7 +404,16 @@ class _EntryPageState extends State<EntryPage> {
         title: Text(editing ? 'Edit entry' : 'New entry'),
         actions: [
           const HideButton(),
-          if (editing)
+          // With large text on a narrow screen the words would push the
+          // title out, so it becomes an icon with the same name.
+          if (editing && textFactor(context) > 1.3 && !wide)
+            IconButton(
+              onPressed: _delete,
+              tooltip: 'Delete entry',
+              color: Theme.of(context).colorScheme.error,
+              icon: const Icon(Icons.delete_outline),
+            )
+          else if (editing)
             TextButton(
               onPressed: _delete,
               style: TextButton.styleFrom(
@@ -414,10 +427,12 @@ class _EntryPageState extends State<EntryPage> {
       body: PageBody(
         maxWidth: 1100,
         children: [
-          Row(
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('Date', style: TextStyle(color: c.muted)),
-              const SizedBox(width: 12),
               OutlinedButton.icon(
                 onPressed: _pickDate,
                 icon: const Icon(Icons.calendar_today, size: 16),
@@ -471,14 +486,16 @@ class _EntryPageState extends State<EntryPage> {
                 style: TextStyle(color: c.warning),
               ),
             ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          // Wraps onto two lines when the text is large.
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               TextButton(
                 onPressed: () => Navigator.of(context).maybePop(),
                 child: const Text('Cancel'),
               ),
-              const SizedBox(width: 8),
               FilledButton(
                 onPressed: saving || status == _RateStatus.loading
                     ? null
@@ -592,6 +609,8 @@ class _EntryPageState extends State<EntryPage> {
       fontSize: 12,
       fontWeight: FontWeight.w600,
     );
+    // The fixed columns grow with the text, so a currency code still fits.
+    final grow = textFactor(context);
     return Card(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -600,7 +619,10 @@ class _EntryPageState extends State<EntryPage> {
             Row(
               children: [
                 Expanded(flex: 4, child: Text('Item', style: head)),
-                SizedBox(width: 110, child: Text('Currency', style: head)),
+                SizedBox(
+                  width: 110 * grow,
+                  child: Text('Currency', style: head),
+                ),
                 Expanded(
                   flex: 2,
                   child: Text(
@@ -653,7 +675,7 @@ class _EntryPageState extends State<EntryPage> {
                     ),
                     const SizedBox(width: 8),
                     SizedBox(
-                      width: 102,
+                      width: 102 * grow,
                       child: Semantics(
                         label: 'Currency of ${r.spokenName}',
                         child: CurrencyField(
@@ -843,22 +865,15 @@ class _EntryPageState extends State<EntryPage> {
                 style: TextStyle(color: c.muted, fontSize: 13),
               ),
               if (prev != null)
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: 'was ${fmt.money(prev.value, prev.currency)}',
-                      ),
-                      if (_changeOf(r) case final change?) ...[
-                        const TextSpan(text: ' · '),
-                        TextSpan(
-                          text: change.text,
-                          style: TextStyle(color: change.color),
-                        ),
-                      ],
-                    ],
-                  ),
+                AmountText(
+                  'was ${fmt.money(prev.value, prev.currency)}',
                   style: TextStyle(color: c.muted, fontSize: 13),
+                ),
+              // The change goes under "was", on a line of its own.
+              if (_changeOf(r) case final change?)
+                Text(
+                  change.text,
+                  style: TextStyle(color: change.color, fontSize: 13),
                 ),
             ],
           ),
@@ -966,66 +981,75 @@ class _EntryPageState extends State<EntryPage> {
         : changeBetween(prev, draft, home);
     final before = prev == null ? null : entryNet(prev, home);
     final fmt = Fmt(state);
+    // Side by side when there's room; otherwise the change since the last
+    // entry goes under the total.
+    final stacked =
+        MediaQuery.sizeOf(context).width < 560 * textFactor(context);
+    final since = split == null
+        ? null
+        : Column(
+            crossAxisAlignment: stacked
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.end,
+            children: [
+              Text(
+                'Since ${formatDate(prev!.date)}',
+                style: TextStyle(color: c.muted),
+              ),
+              ChangeText(
+                split.total,
+                currency: home,
+                base: before,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          );
+    final main = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Net worth in $home', style: TextStyle(color: c.muted)),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: AmountText(
+            totals == null
+                ? 'Needs rates'
+                : fmt.total(totals.net, currency: home),
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+          ),
+        ),
+        if (split != null)
+          Wrap(
+            spacing: 6,
+            children: [
+              Text('Balances', style: TextStyle(color: c.muted)),
+              ChangeText(split.balances, currency: home, base: before),
+              Text('· Exchange rate', style: TextStyle(color: c.muted)),
+              ChangeText(split.rates, currency: home, base: before),
+            ],
+          ),
+      ],
+    );
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: stacked
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Net worth in $home', style: TextStyle(color: c.muted)),
-                  AmountText(
-                    totals == null
-                        ? 'Needs rates'
-                        : fmt.total(totals.net, currency: home),
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (split != null)
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        Text('Balances', style: TextStyle(color: c.muted)),
-                        ChangeText(
-                          split.balances,
-                          currency: home,
-                          base: before,
-                        ),
-                        Text(
-                          '· Exchange rate',
-                          style: TextStyle(color: c.muted),
-                        ),
-                        ChangeText(split.rates, currency: home, base: before),
-                      ],
-                    ),
+                  main,
+                  if (since != null) ...[const SizedBox(height: 8), since],
+                ],
+              )
+            : Row(
+                children: [
+                  Expanded(child: main),
+                  ?since,
                 ],
               ),
-            ),
-            if (split != null)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    'Since ${formatDate(prev!.date)}',
-                    style: TextStyle(color: c.muted),
-                  ),
-                  ChangeText(
-                    split.total,
-                    currency: home,
-                    base: before,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ),
       ),
     );
   }

@@ -385,6 +385,9 @@ class ViewCurrencyButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    final compact =
+        textFactor(context) > 1.3 &&
+        MediaQuery.sizeOf(context).width < 600 * textFactor(context);
     return Tooltip(
       message: 'Changes this view only. Your home currency stays in Settings.',
       child: PopupMenuButton<String>(
@@ -399,12 +402,121 @@ class ViewCurrencyButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Show in ${state.view}'),
+              // With large text on a narrow screen only the code shows,
+              // so the page title keeps its room.
+              Text(
+                compact ? state.view : 'Show in ${state.view}',
+                semanticsLabel: 'Show in ${state.view}',
+              ),
               const Icon(Icons.arrow_drop_down),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A list row with a name on the left and an amount on the right. Not a
+/// ListTile, whose right side has a fixed height that two lines of large
+/// text don't fit in. With large text on a narrow screen the amount goes
+/// under the name, so neither is squeezed.
+class AmountRow extends StatelessWidget {
+  const AmountRow({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.amount,
+    this.note,
+  });
+  final Widget title;
+  final Widget subtitle;
+  final Widget amount;
+  final Widget? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final grow = textFactor(context);
+    final stacked = grow > 1.3 && MediaQuery.sizeOf(context).width < 600 * grow;
+    final left = DefaultTextStyle.merge(
+      style: const TextStyle(fontSize: 16),
+      child: title,
+    );
+    if (stacked) {
+      return MergeSemantics(
+        child: _padded(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [left, subtitle, amount, ?note],
+          ),
+        ),
+      );
+    }
+    return MergeSemantics(
+      child: _padded(
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [left, subtitle],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [amount, ?note],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Widget _padded(Widget child) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    child: child,
+  );
+}
+
+/// 6 months, 1 year or all entries. Buttons side by side, or a menu when
+/// large text on a narrow screen leaves them too little room.
+class RangePicker extends StatelessWidget {
+  const RangePicker({super.key, required this.value, required this.onChanged});
+  final ChartRange value;
+  final ValueChanged<ChartRange> onChanged;
+
+  static String label(ChartRange r) => switch (r) {
+    ChartRange.sixMonths => '6 months',
+    ChartRange.oneYear => '1 year',
+    ChartRange.all => 'All',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final grow = textFactor(context);
+    if (grow > 1.3 && MediaQuery.sizeOf(context).width < 600 * grow) {
+      return Semantics(
+        label: 'Chart range',
+        child: DropdownButton<ChartRange>(
+          value: value,
+          items: [
+            for (final r in ChartRange.values)
+              DropdownMenuItem(value: r, child: Text(label(r))),
+          ],
+          onChanged: (r) => r == null ? null : onChanged(r),
+        ),
+      );
+    }
+    return SegmentedButton<ChartRange>(
+      showSelectedIcon: false,
+      style: const ButtonStyle(visualDensity: VisualDensity.compact),
+      segments: [
+        for (final r in ChartRange.values)
+          ButtonSegment(value: r, label: Text(label(r))),
+      ],
+      selected: {value},
+      onSelectionChanged: (s) => onChanged(s.first),
     );
   }
 }

@@ -54,49 +54,7 @@ class BreakdownPage extends StatelessWidget {
                     padding: const EdgeInsets.all(16),
                     child: Column(
                       children: [
-                        for (final s in b.byCurrency)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 56,
-                                  child: Text(
-                                    s.currency,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(4),
-                                    child: LinearProgressIndicator(
-                                      value: s.share,
-                                      minHeight: 10,
-                                      color: s.net < 0 ? c.loss : c.chart,
-                                      backgroundColor: c.soft,
-                                    ),
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: 56,
-                                  child: Text(
-                                    '${(s.share * 100).round()}%',
-                                    textAlign: TextAlign.right,
-                                    style: TextStyle(color: c.muted),
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: 140,
-                                  child: AmountText(
-                                    fmt.total(s.net),
-                                    textAlign: TextAlign.right,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                        for (final s in b.byCurrency) _CurrencyRow(share: s),
                       ],
                     ),
                   ),
@@ -156,25 +114,19 @@ class _ItemTable extends StatelessWidget {
       child: Column(
         children: [
           for (final r in rows) ...[
-            ListTile(
+            AmountRow(
               title: Text(r.item.name),
               subtitle: AmountText(
                 '${r.item.typeLabel} · ${fmt.money(r.item.value, r.item.currency)} · ${r.item.currency}',
                 style: TextStyle(color: c.muted),
               ),
-              trailing: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  AmountText(
-                    fmt.total(r.inView),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  Text(
-                    '${(r.share * 100).round()}%',
-                    style: TextStyle(color: c.muted, fontSize: 12),
-                  ),
-                ],
+              amount: AmountText(
+                fmt.total(r.inView),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              note: Text(
+                '${(r.share * 100).round()}%',
+                style: TextStyle(color: c.muted, fontSize: 12),
               ),
             ),
             if (r != rows.last) const Divider(),
@@ -306,6 +258,61 @@ class _TypeRow extends StatelessWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// One currency: its code, its share and net amount, then a bar. Nothing
+/// has a fixed width, so it fits at any text size.
+class _CurrencyRow extends StatelessWidget {
+  const _CurrencyRow({required this.share});
+  final CurrencyShare share;
+
+  @override
+  Widget build(BuildContext context) {
+    final fmt = Fmt(AppScope.of(context));
+    final c = context.colors;
+    final s = share;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                s.currency,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  children: [
+                    Text(
+                      '${(s.share * 100).round()}%',
+                      style: TextStyle(color: c.muted),
+                    ),
+                    AmountText(fmt.total(s.net)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: s.share,
+              minHeight: 10,
+              color: s.net < 0 ? c.loss : c.chart,
+              backgroundColor: c.soft,
+            ),
+          ),
+        ],
       ),
     );
   }
