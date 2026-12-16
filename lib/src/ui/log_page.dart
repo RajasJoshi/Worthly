@@ -160,10 +160,19 @@ class _LogPageState extends State<LogPage> {
           Card(
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: NetWorthChart(
-                points: series,
-                format: fmt.total,
-                height: wide ? 260 : 200,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (series.length >= 2) ...[
+                    _RangeChange(series),
+                    const SizedBox(height: 8),
+                  ],
+                  NetWorthChart(
+                    points: series,
+                    format: fmt.total,
+                    height: wide ? 260 : 200,
+                  ),
+                ],
               ),
             ),
           ),
@@ -273,6 +282,34 @@ class _PhoneSummary extends StatelessWidget {
             ),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// How net worth changed across the chart's range: from its first point to
+/// its last, in amount and percentage.
+class _RangeChange extends StatelessWidget {
+  const _RangeChange(this.series);
+  final List<({DateTime date, double net})> series;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final first = series.first;
+    return Wrap(
+      spacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.end,
+      children: [
+        ChangeText(
+          series.last.net - first.net,
+          base: first.net,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        Text(
+          'since ${formatDate(first.date)}',
+          style: TextStyle(color: c.muted),
+        ),
       ],
     );
   }

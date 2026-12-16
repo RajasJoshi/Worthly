@@ -99,6 +99,32 @@ void main() {
     expect(find.textContaining('%)'), findsNothing);
   });
 
+  testWidgets('the chart shows the change over its range', (tester) async {
+    final data = sample();
+    await pumpApp(
+      tester,
+      data: AppData(
+        settings: data.settings,
+        entries: [
+          // Before the one-year range, so left out until All is picked.
+          entry(DateTime(2025, 6, 1), const [
+            Item(name: 'Cash', currency: 'USD', value: 1000),
+          ], id: 'old'),
+          ...data.entries,
+        ],
+      ),
+    );
+    // 2080 on 1 Oct 2026 to 2000 now.
+    expect(find.text('since 1 Oct 2026'), findsOneWidget);
+    expect(find.text('−\$80 (−3.8%)'), findsWidgets);
+
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    // 1000 on 1 Jun 2025 to 2000 now.
+    expect(find.text('since 1 Jun 2025'), findsOneWidget);
+    expect(find.text(r'+$1,000 (+100%)'), findsOneWidget);
+  });
+
   testWidgets('the entry screen shows the change as a percentage', (
     tester,
   ) async {
@@ -203,7 +229,8 @@ void main() {
     await pumpApp(tester, data: sample(), size: const Size(400, 860));
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.text('See all 2 entries'), findsOneWidget);
-    expect(find.text('−\$80 (−3.8%)'), findsOneWidget);
+    // Since the last entry, and over the chart's range.
+    expect(find.text('−\$80 (−3.8%)'), findsNWidgets(2));
 
     await openHistory(tester);
     expect(find.text('History'), findsOneWidget);

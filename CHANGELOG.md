@@ -13,6 +13,8 @@ uses [Semantic Versioning](https://semver.org/).
   entries and on the entry screen, for the total and for the balances and
   exchange rate parts. No percentage shows when net worth started at zero
   or below, or while amounts are hidden.
+- The net worth chart says how much net worth changed over the range it
+  shows (6 months, 1 year or All), in amount and percentage.
 
 ## 1.1.0
 
