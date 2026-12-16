@@ -50,7 +50,9 @@ class _LogPageState extends State<LogPage> {
     final cards = <Widget>[
       StatCard(
         label: 'Net worth',
-        value: Text(totals == null ? 'No rates yet' : fmt.total(totals.net)),
+        value: AmountText(
+          totals == null ? 'No rates yet' : fmt.total(totals.net),
+        ),
         note: totals == null
             ? null
             : 'Owned ${fmt.total(totals.owned)} · owed ${fmt.total(totals.owed)}',
@@ -225,12 +227,12 @@ class _PhoneSummary extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Net worth', style: TextStyle(color: c.muted)),
-        Text(
+        AmountText(
           t == null ? 'No rates yet' : fmt.total(t.net),
           style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700),
         ),
         if (t != null)
-          Text(
+          AmountText(
             'Owned ${fmt.total(t.owned)} · owed ${fmt.total(t.owed)}',
             style: TextStyle(color: c.muted),
           ),
@@ -330,18 +332,23 @@ class _Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: c.soft,
-        borderRadius: BorderRadius.circular(10),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-          child: Row(
-            children: [
-              Expanded(child: Text(text)),
-              TextButton(onPressed: onPressed, child: Text(action)),
-            ],
+    // A live region, so screen readers read the notice when it appears.
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Material(
+          color: c.soft,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+            child: Row(
+              children: [
+                Expanded(child: Text(text)),
+                TextButton(onPressed: onPressed, child: Text(action)),
+              ],
+            ),
           ),
         ),
       ),
@@ -449,7 +456,7 @@ class EntryTable extends StatelessWidget {
                     cells: [
                       DataCell(Text(formatDate(r.entry.date))),
                       DataCell(
-                        Text(
+                        AmountText(
                           r.net == null ? 'No rates' : fmt.total(r.net!),
                           style: TextStyle(
                             color: r.net == null ? c.warning : null,
@@ -505,7 +512,7 @@ class HistoryPage extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(
+                AmountText(
                   r.net == null ? 'No rates' : fmt.total(r.net!),
                   style: TextStyle(
                     fontWeight: FontWeight.w600,

@@ -89,7 +89,7 @@ class BreakdownPage extends StatelessWidget {
                                 ),
                                 SizedBox(
                                   width: 140,
-                                  child: Text(
+                                  child: AmountText(
                                     fmt.total(s.net),
                                     textAlign: TextAlign.right,
                                   ),
@@ -104,7 +104,7 @@ class BreakdownPage extends StatelessWidget {
                 if (_sensitivity(b, state.view, fmt) case final text?)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: Text(text, style: TextStyle(color: c.muted)),
+                    child: AmountText(text, style: TextStyle(color: c.muted)),
                   ),
                 SectionTitle('You own ${fmt.total(b.totals.owned)}'),
                 _ItemTable(rows: b.owned),
@@ -158,7 +158,7 @@ class _ItemTable extends StatelessWidget {
           for (final r in rows) ...[
             ListTile(
               title: Text(r.item.name),
-              subtitle: Text(
+              subtitle: AmountText(
                 '${r.item.typeLabel} · ${fmt.money(r.item.value, r.item.currency)} · ${r.item.currency}',
                 style: TextStyle(color: c.muted),
               ),
@@ -166,7 +166,7 @@ class _ItemTable extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(
+                  AmountText(
                     fmt.total(r.inView),
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
@@ -262,7 +262,7 @@ class _TypeRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text(fmt.total(row.inView), textAlign: TextAlign.right),
+                AmountText(fmt.total(row.inView), textAlign: TextAlign.right),
               ],
             ),
             const SizedBox(height: 4),
@@ -297,7 +297,7 @@ class _TypeRow extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Text(
+                    AmountText(
                       fmt.total(p.inView),
                       style: TextStyle(color: c.muted, fontSize: 13),
                     ),

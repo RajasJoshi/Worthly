@@ -232,7 +232,10 @@ class _GrowthRow extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Text(fmt.total(row.end), textAlign: TextAlign.right),
+                      AmountText(
+                        fmt.total(row.end),
+                        textAlign: TextAlign.right,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 2),

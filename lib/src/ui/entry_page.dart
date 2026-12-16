@@ -40,6 +40,9 @@ class _Row {
 
   /// The value field, so Next on the keyboard can move from row to row.
   final valueFocus = FocusNode();
+
+  /// The name field on computers, to move to it when the name is missing.
+  final nameFocus = FocusNode();
   String currency;
   AssetClass type;
   AccountKind? kind;
@@ -68,6 +71,13 @@ class _Row {
     name.dispose();
     value.dispose();
     valueFocus.dispose();
+    nameFocus.dispose();
+  }
+
+  /// The item's name for screen readers, such as "Value of HDFC PPF".
+  String get spokenName {
+    final n = name.text.trim();
+    return n.isEmpty ? 'unnamed item' : n;
   }
 }
 
@@ -99,6 +109,10 @@ class _EntryPageState extends State<EntryPage> {
   bool _ratesTyped = false;
 
   bool get editing => widget.existing != null;
+
+  /// Whether items show as a table, as on computers, or as rows with the
+  /// name above, as on phones.
+  bool _table(BuildContext context) => isWide(context);
 
   @override
   void didChangeDependencies() {
@@ -284,22 +298,31 @@ class _EntryPageState extends State<EntryPage> {
     );
   }
 
+  /// Shows [message] under the items, reads it out and moves to the field
+  /// to fix, when there is one on screen.
+  void _fail(String message, [FocusNode? field]) {
+    setState(() => error = message);
+    announce(context, message);
+    field?.requestFocus();
+  }
+
   Future<void> _save() async {
+    final wide = _table(context);
     for (final r in rows) {
       if (r.blank) continue;
       if (r.name.text.trim().isEmpty) {
-        setState(() => error = 'Give each item a name.');
+        _fail('Give each item a name.', wide ? r.nameFocus : null);
         return;
       }
       final v = r.amount;
       if (v == null) {
-        setState(() => error = 'Enter a value for “${r.name.text.trim()}”.');
+        _fail('Enter a value for “${r.name.text.trim()}”.', r.valueFocus);
         return;
       }
       if (v < 0) {
-        setState(
-          () => error =
-              'Enter “${r.name.text.trim()}” as a positive amount, and pick a type under “You owe” for a debt.',
+        _fail(
+          'Enter “${r.name.text.trim()}” as a positive amount, and pick a type under “You owe” for a debt.',
+          r.valueFocus,
         );
         return;
       }
@@ -307,9 +330,9 @@ class _EntryPageState extends State<EntryPage> {
     final keys = <String>{};
     for (final r in rows.where((r) => !r.blank)) {
       if (!keys.add(r.itemKey)) {
-        setState(
-          () => error =
-              '“${r.name.text.trim()}” is listed twice in ${r.currency}. Give each item its own name.',
+        _fail(
+          '“${r.name.text.trim()}” is listed twice in ${r.currency}. Give each item its own name.',
+          wide ? r.nameFocus : null,
         );
         return;
       }
@@ -322,7 +345,7 @@ class _EntryPageState extends State<EntryPage> {
     if (!mounted) return;
     setState(() => saving = false);
     if (err != null) {
-      setState(() => error = err);
+      _fail(err);
     } else {
       Navigator.of(context).pop();
     }
@@ -359,7 +382,7 @@ class _EntryPageState extends State<EntryPage> {
   @override
   Widget build(BuildContext context) {
     AppScope.of(context); // rebuild when amounts are hidden or shown
-    final wide = isWide(context);
+    final wide = _table(context);
     final miss = missing;
     return PopScope(
       canPop: !changed,
@@ -430,9 +453,13 @@ class _EntryPageState extends State<EntryPage> {
           if (error != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              child: Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(
+                  error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
             ),
           const SizedBox(height: 16),
@@ -614,24 +641,31 @@ class _EntryPageState extends State<EntryPage> {
                   children: [
                     Expanded(
                       flex: 4,
-                      child: TextField(
-                        controller: r.name,
-                        decoration: const InputDecoration(hintText: 'Name'),
-                        onChanged: (_) => setState(() {}),
+                      child: Semantics(
+                        label: 'Name of item ${rows.indexOf(r) + 1}',
+                        child: TextField(
+                          controller: r.name,
+                          focusNode: r.nameFocus,
+                          decoration: const InputDecoration(hintText: 'Name'),
+                          onChanged: (_) => setState(() {}),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
                     SizedBox(
                       width: 102,
-                      child: CurrencyField(
-                        value: r.currency,
-                        dense: true,
-                        onChanged: (v) => setState(() => r.currency = v),
+                      child: Semantics(
+                        label: 'Currency of ${r.spokenName}',
+                        child: CurrencyField(
+                          value: r.currency,
+                          dense: true,
+                          onChanged: (v) => setState(() => r.currency = v),
+                        ),
                       ),
                     ),
                     Expanded(
                       flex: 2,
-                      child: Text(
+                      child: AmountText(
                         switch (_previousOf(r)) {
                           final p? => fmt.money(p.value, p.currency),
                           null => '–',
@@ -643,17 +677,23 @@ class _EntryPageState extends State<EntryPage> {
                     const SizedBox(width: 12),
                     Expanded(
                       flex: 3,
-                      child: TextField(
-                        controller: r.value,
-                        obscureText: state.hidden,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
+                      child: Semantics(
+                        label: 'Value of ${r.spokenName}',
+                        child: TextField(
+                          controller: r.value,
+                          focusNode: r.valueFocus,
+                          obscureText: state.hidden,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9.,]'),
+                            ),
+                          ],
+                          decoration: const InputDecoration(hintText: '0'),
+                          onChanged: (_) => setState(() {}),
                         ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                        ],
-                        decoration: const InputDecoration(hintText: '0'),
-                        onChanged: (_) => setState(() {}),
                       ),
                     ),
                     Expanded(
@@ -680,12 +720,12 @@ class _EntryPageState extends State<EntryPage> {
                     ),
                     Expanded(
                       flex: 2,
-                      child: Text(_inHome(r), textAlign: TextAlign.right),
+                      child: AmountText(_inHome(r), textAlign: TextAlign.right),
                     ),
                     SizedBox(
                       width: 40,
                       child: IconButton(
-                        tooltip: 'Remove',
+                        tooltip: 'Remove ${r.spokenName}',
                         icon: const Icon(Icons.close, size: 18),
                         onPressed: () => _remove(r),
                       ),
@@ -722,7 +762,9 @@ class _EntryPageState extends State<EntryPage> {
     final diff = (r.owed ? -v : v) - p.signedValue;
     final state = this.state;
     final c = context.colors;
-    if (state.hidden) return Text(mask, style: TextStyle(color: c.muted));
+    if (state.hidden) {
+      return AmountText(mask, style: TextStyle(color: c.muted));
+    }
     final color = diff == 0
         ? c.muted
         : diff > 0
@@ -783,65 +825,75 @@ class _EntryPageState extends State<EntryPage> {
     final name = r.name.text.trim().isEmpty ? 'Unnamed item' : r.name.text;
     final prev = _previousOf(r);
     final last = r == rows.last;
-    final details = InkWell(
-      onTap: () => _addOrEditOnPhone(r),
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
-            Text(
-              '${r.currency} · ${r.typeLabel}',
-              style: TextStyle(color: c.muted, fontSize: 13),
-            ),
-            if (prev != null)
-              Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: 'was ${fmt.money(prev.value, prev.currency)}',
-                    ),
-                    if (_changeOf(r) case final change?) ...[
-                      const TextSpan(text: ' · '),
-                      TextSpan(
-                        text: change.text,
-                        style: TextStyle(color: change.color),
-                      ),
-                    ],
-                  ],
-                ),
+    final details = Semantics(
+      button: true,
+      // Read as "double tap to edit name, currency and type".
+      onTapHint: 'edit name, currency and type',
+      child: InkWell(
+        onTap: () => _addOrEditOnPhone(r),
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(
+                '${r.currency} · ${r.typeLabel}',
                 style: TextStyle(color: c.muted, fontSize: 13),
               ),
-          ],
+              if (prev != null)
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: 'was ${fmt.money(prev.value, prev.currency)}',
+                      ),
+                      if (_changeOf(r) case final change?) ...[
+                        const TextSpan(text: ' · '),
+                        TextSpan(
+                          text: change.text,
+                          style: TextStyle(color: change.color),
+                        ),
+                      ],
+                    ],
+                  ),
+                  style: TextStyle(color: c.muted, fontSize: 13),
+                ),
+            ],
+          ),
         ),
       ),
     );
-    final field = TextField(
-      controller: r.value,
-      focusNode: r.valueFocus,
-      obscureText: state.hidden,
-      textAlign: TextAlign.right,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      textInputAction: last ? TextInputAction.done : TextInputAction.next,
-      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-      decoration: InputDecoration(
-        hintText: '0',
-        prefixText: '${currencyOf(r.currency).symbol} ',
+    final field = Semantics(
+      label: 'Value of ${r.spokenName}',
+      child: TextField(
+        controller: r.value,
+        focusNode: r.valueFocus,
+        obscureText: state.hidden,
+        textAlign: TextAlign.right,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        textInputAction: last ? TextInputAction.done : TextInputAction.next,
+        inputFormatters: [
+          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+        ],
+        decoration: InputDecoration(
+          hintText: '0',
+          prefixText: '${currencyOf(r.currency).symbol} ',
+        ),
+        onChanged: (_) => setState(() {}),
+        onSubmitted: (_) {
+          final i = rows.indexOf(r);
+          if (i >= 0 && i + 1 < rows.length) {
+            rows[i + 1].valueFocus.requestFocus();
+          } else {
+            r.valueFocus.unfocus();
+          }
+        },
       ),
-      onChanged: (_) => setState(() {}),
-      onSubmitted: (_) {
-        final i = rows.indexOf(r);
-        if (i >= 0 && i + 1 < rows.length) {
-          rows[i + 1].valueFocus.requestFocus();
-        } else {
-          r.valueFocus.unfocus();
-        }
-      },
     );
     final remove = IconButton(
-      tooltip: 'Remove',
+      tooltip: 'Remove ${r.spokenName}',
       icon: const Icon(Icons.close, size: 18),
       onPressed: () => _remove(r),
     );
@@ -924,7 +976,7 @@ class _EntryPageState extends State<EntryPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Net worth in $home', style: TextStyle(color: c.muted)),
-                  Text(
+                  AmountText(
                     totals == null
                         ? 'Needs rates'
                         : fmt.total(totals.net, currency: home),

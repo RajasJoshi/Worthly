@@ -1,8 +1,11 @@
 // Copyright 2026 The Worthly authors.
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:worthly/src/money.dart';
 import 'package:worthly/src/ui/entry_page.dart';
 
 import 'widget_test.dart' show pumpApp, sample;
@@ -183,6 +186,146 @@ void main() {
         find.text('Your changes to the entry for 1 Nov 2026 will be lost.'),
         findsOneWidget,
       );
+    });
+  });
+
+  group('screen readers', () {
+    testWidgets('entry controls carry the item name on computers', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pumpApp(tester, data: sample());
+      await tester.tap(find.text('Edit').first);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Name of item 1'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Currency of Cash')), findsOne);
+      expect(find.bySemanticsLabel('Value of Cash'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Type of Cash')), findsOneWidget);
+      expect(find.byTooltip('Remove Cash'), findsOneWidget);
+      expect(find.byTooltip('Remove Savings'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('and on phones', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpApp(tester, data: sample(), size: phone);
+      await openNewEntry(tester);
+      expect(find.bySemanticsLabel('Value of Savings'), findsOneWidget);
+      expect(find.byTooltip('Remove Savings'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.text('Savings')),
+        isSemantics(
+          label: 'Savings\nEUR · Other assets\nwas €1,000',
+          isButton: true,
+          hasTapAction: true,
+          onTapHint: 'edit name, currency and type',
+        ),
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('hidden amounts are read as "hidden"', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpApp(tester, data: sample());
+      await tester.tap(find.byTooltip('Hide amounts'));
+      await tester.pumpAndSettle();
+      expect(find.text(mask), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp(mask)), findsNothing);
+      expect(find.bySemanticsLabel('hidden'), findsWidgets);
+      expect(
+        find.bySemanticsLabel(RegExp('Owned hidden · owed hidden')),
+        findsWidgets,
+      );
+      expect(
+        find.bySemanticsLabel(
+          RegExp('Net worth chart, 2 entries, from hidden'),
+        ),
+        findsOne,
+      );
+
+      await tester.tap(find.text('Breakdown').first);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(RegExp(mask)), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('hidden')), findsWidgets);
+      semantics.dispose();
+    });
+
+    testWidgets(
+      'a save error is read out and goes to the field to fix',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final announced = <String>[];
+        tester.binding.defaultBinaryMessenger
+            .setMockDecodedMessageHandler<Object?>(
+              SystemChannels.accessibility,
+              (message) async {
+                final m = message! as Map<Object?, Object?>;
+                if (m['type'] == 'announce') {
+                  announced.add(
+                    (m['data']! as Map<Object?, Object?>)['message']! as String,
+                  );
+                }
+                return null;
+              },
+            );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger
+              .setMockDecodedMessageHandler<Object?>(
+                SystemChannels.accessibility,
+                null,
+              ),
+        );
+        await pumpApp(tester, data: sample());
+        await tester.tap(find.text('Edit').first);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.widgetWithText(TextField, 'Savings'), '');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save changes'));
+        await tester.pumpAndSettle();
+
+        const message = 'Give each item a name.';
+        expect(find.text(message), findsOneWidget);
+        // A live region, which Android reads when it appears. Other systems
+        // are sent the message to read.
+        expect(
+          tester.getSemantics(find.text(message)),
+          isSemantics(label: message, isLiveRegion: true),
+        );
+        if (defaultTargetPlatform == TargetPlatform.android) {
+          expect(announced, isEmpty);
+        } else {
+          expect(announced, [message]);
+        }
+        // The empty name field has the focus.
+        final focused = FocusManager.instance.primaryFocus!.context!;
+        final field = focused.findAncestorWidgetOfExactType<TextField>()!;
+        expect(field.controller!.text, isEmpty);
+        expect(field.focusNode, isNotNull);
+        semantics.dispose();
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.windows,
+      }),
+    );
+
+    testWidgets('Log notices are live regions', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpApp(tester, data: sample());
+      // The monthly reminder.
+      final node = tester.getSemantics(
+        find.textContaining('over a month since your last entry'),
+      );
+      var n = node;
+      var live = false;
+      while (true) {
+        if (n.getSemanticsData().flagsCollection.isLiveRegion) live = true;
+        final p = n.parent;
+        if (p == null || live) break;
+        n = p;
+      }
+      expect(live, isTrue);
+      semantics.dispose();
     });
   });
 }

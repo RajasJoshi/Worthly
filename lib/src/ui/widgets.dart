@@ -1,6 +1,9 @@
 // Copyright 2026 The Worthly authors.
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:async';
+
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
@@ -50,6 +53,43 @@ class Fmt {
       state.hidden ? mask : formatMoney(v, currency, indian: state.indian);
 }
 
+/// [text] as screen readers should say it: "hidden" for each hidden
+/// amount, instead of six dots. Null when nothing in it is hidden.
+String? spokenAmounts(String text) =>
+    text.contains(mask) ? text.replaceAll(mask, 'hidden') : null;
+
+/// Text that may hold amounts. While amounts are hidden, screen readers say
+/// "hidden" for each one.
+class AmountText extends StatelessWidget {
+  const AmountText(this.text, {super.key, this.style, this.textAlign});
+  final String text;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: style,
+    textAlign: textAlign,
+    semanticsLabel: spokenAmounts(text),
+  );
+}
+
+/// Reads [message] out on screen readers that take announcements. Android
+/// reads changes to a live region instead, so the text that shows the
+/// message should be one too.
+void announce(BuildContext context, String message) {
+  if (Theme.of(context).platform == TargetPlatform.android) return;
+  if (!MediaQuery.supportsAnnounceOf(context)) return;
+  unawaited(
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      message,
+      Directionality.of(context),
+    ),
+  );
+}
+
 /// A signed change, green for up and red for down.
 ///
 /// With [base], the net worth the change started from, the change is also
@@ -83,7 +123,7 @@ class ChangeText extends StatelessWidget {
     final percent = state.hidden || b == null || value.round() == 0
         ? null
         : growthPercent(value, b);
-    return Text(
+    return AmountText(
       percent == null ? amount : '$amount (${formatPercent(percent)})',
       style: (style ?? const TextStyle()).copyWith(
         color: color,
@@ -259,7 +299,7 @@ class StatCard extends StatelessWidget {
             ),
             if (note != null) ...[
               const SizedBox(height: 4),
-              Text(note!, style: TextStyle(color: c.muted, fontSize: 12)),
+              AmountText(note!, style: TextStyle(color: c.muted, fontSize: 12)),
             ],
           ],
         ),
@@ -283,7 +323,7 @@ class SectionTitle extends StatelessWidget {
         spacing: 12,
         runSpacing: 8,
         children: [
-          Text(
+          AmountText(
             text,
             style: Theme.of(context).textTheme.titleMedium
                 ?.copyWith(fontWeight: FontWeight.w600),

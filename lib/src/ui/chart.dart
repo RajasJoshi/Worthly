@@ -94,10 +94,12 @@ class _NetWorthChartState extends State<NetWorthChart> {
                     // the text around it.
                     child: Semantics(
                       container: true,
+                      // Hidden amounts are read as "hidden".
                       label:
                           '${widget.label} chart, ${pts.length} entries, from '
-                          '${widget.format(pts.first.net)} on ${formatDate(pts.first.date)} '
-                          'to ${widget.format(pts.last.net)} on ${formatDate(pts.last.date)}.',
+                                  '${widget.format(pts.first.net)} on ${formatDate(pts.first.date)} '
+                                  'to ${widget.format(pts.last.net)} on ${formatDate(pts.last.date)}.'
+                              .replaceAll(mask, 'hidden'),
                       child: Stack(
                         children: [
                           CustomPaint(
