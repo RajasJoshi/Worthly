@@ -242,6 +242,7 @@ class Settings {
     this.lockApp = false,
     this.hideOnOpen = false,
     this.passwordBackups = true,
+    this.checkForUpdates = true,
     this.lastBackupAt,
   });
 
@@ -255,6 +256,10 @@ class Settings {
   final bool lockApp;
   final bool hideOnOpen;
   final bool passwordBackups;
+
+  /// Ask GitHub for a newer release when the app opens, and when it comes
+  /// back to the front a day or more after the last check.
+  final bool checkForUpdates;
   final DateTime? lastBackupAt;
 
   Settings copyWith({
@@ -265,6 +270,7 @@ class Settings {
     bool? lockApp,
     bool? hideOnOpen,
     bool? passwordBackups,
+    bool? checkForUpdates,
     DateTime? lastBackupAt,
   }) => Settings(
     homeCurrency: homeCurrency ?? this.homeCurrency,
@@ -274,6 +280,7 @@ class Settings {
     lockApp: lockApp ?? this.lockApp,
     hideOnOpen: hideOnOpen ?? this.hideOnOpen,
     passwordBackups: passwordBackups ?? this.passwordBackups,
+    checkForUpdates: checkForUpdates ?? this.checkForUpdates,
     lastBackupAt: lastBackupAt ?? this.lastBackupAt,
   );
 
@@ -285,6 +292,7 @@ class Settings {
     'lockApp': lockApp,
     'hideOnOpen': hideOnOpen,
     'passwordBackups': passwordBackups,
+    'checkForUpdates': checkForUpdates,
     if (lastBackupAt != null)
       'lastBackupAt': lastBackupAt!.toUtc().toIso8601String(),
   };
@@ -300,6 +308,7 @@ class Settings {
     lockApp: j['lockApp'] as bool? ?? false,
     hideOnOpen: j['hideOnOpen'] as bool? ?? false,
     passwordBackups: j['passwordBackups'] as bool? ?? true,
+    checkForUpdates: j['checkForUpdates'] as bool? ?? true,
     lastBackupAt: j['lastBackupAt'] == null
         ? null
         : DateTime.parse(j['lastBackupAt'] as String).toLocal(),

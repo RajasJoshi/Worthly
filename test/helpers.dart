@@ -9,6 +9,7 @@ import 'package:worthly/src/device.dart';
 import 'package:worthly/src/model.dart';
 import 'package:worthly/src/rates.dart';
 import 'package:worthly/src/storage.dart';
+import 'package:worthly/src/updates.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -85,11 +86,13 @@ AppState makeState({
   bool failRates = false,
   FakeDevice? device,
   DateTime? now,
+  Updater? updates,
 }) => AppState(
   storage: MemoryStorage(data),
   rates: RateSource(client: fakeRates(fail: failRates)),
   device: device ?? FakeDevice(),
   clock: () => now ?? DateTime(2026, 12, 14, 10),
+  updates: updates,
 );
 
 /// Rates with USD as base: 1 EUR = 1.08 USD, 1 INR = 1/92 USD.

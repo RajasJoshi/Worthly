@@ -10,7 +10,9 @@ import 'src/app_state.dart';
 import 'src/device.dart';
 import 'src/rates.dart';
 import 'src/storage.dart';
+import 'src/system_updates.dart';
 import 'src/ui/app.dart';
+import 'src/updates.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,6 +27,9 @@ Future<void> main() async {
     storage: FileStorage(dir),
     rates: RateSource(),
     device: SystemDevice(),
+    updates: updatesBuiltIn && UpdatePlatform.current != null
+        ? Updater(source: ReleaseSource(), installer: SystemUpdateInstaller())
+        : null,
   );
   runApp(WorthlyApp(state: state));
   await state.init();

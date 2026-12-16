@@ -1,16 +1,21 @@
 // Copyright 2026 The Worthly authors.
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:async';
+import 'dart:io';
+
 import 'package:worthly/src/app_state.dart';
 import 'package:worthly/src/device.dart';
 import 'package:worthly/src/import.dart';
 import 'package:worthly/src/model.dart';
 import 'package:worthly/src/money.dart';
 import 'package:worthly/src/ui/app.dart';
+import 'package:worthly/src/updates.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'helpers.dart';
+import 'update_fakes.dart';
 
 Future<AppState> pumpApp(
   WidgetTester tester, {
@@ -18,11 +23,17 @@ Future<AppState> pumpApp(
   bool failRates = false,
   Size size = const Size(1280, 860),
   FakeDevice? device,
+  Updater? updates,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final state = makeState(data: data, failRates: failRates, device: device);
+  final state = makeState(
+    data: data,
+    failRates: failRates,
+    device: device,
+    updates: updates,
+  );
   await state.init();
   await tester.pumpWidget(WorthlyApp(state: state));
   await tester.pumpAndSettle();
@@ -460,5 +471,145 @@ void main() {
       ),
     );
     expect(find.textContaining('₹'), findsWidgets);
+  });
+
+  group('updates', () {
+    // The download folder doesn't exist, so cleaning up touches no files.
+    Updater updater(FakeInstaller installer, UpdatePlatform platform) =>
+        Updater(
+          source: ReleaseSource(client: fakeGitHub()),
+          installer: installer,
+          current: '1.1.0',
+          platform: platform,
+        );
+    FakeInstaller installer() =>
+        FakeInstaller(Directory('${Directory.systemTemp.path}/worthly-none'));
+
+    testWidgets('the log says when a new version is out', (tester) async {
+      final i = installer();
+      await pumpApp(
+        tester,
+        data: sample(),
+        updates: updater(i, UpdatePlatform.linux),
+      );
+      expect(find.text('Worthly 1.2.0 is out.'), findsOneWidget);
+
+      await tester.tap(find.text("See what's new"));
+      await tester.pumpAndSettle();
+      expect(find.text('Worthly 1.2.0'), findsOneWidget);
+      expect(find.text('A thing.'), findsOneWidget);
+      expect(
+        find.text('You have 1.1.0. It came out on 20 Dec 2026.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Download from GitHub'));
+      await tester.pumpAndSettle();
+      expect(i.opened.single.path, endsWith('/tag/v1.2.0'));
+
+      await tester.tap(find.byTooltip('Hide until Worthly opens again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Worthly 1.2.0 is out.'), findsNothing);
+    });
+
+    testWidgets('download progress shows first, and on the Log when hidden', (
+      tester,
+    ) async {
+      const mb = 1024 * 1024;
+      final bytes = List<int>.filled(2 * mb, 7);
+      final apk = StreamController<List<int>>();
+      final dir = Directory(
+        '${Directory.systemTemp.path}/worthly-ui-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      addTearDown(() {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
+      final u = Updater(
+        source: ReleaseSource(client: slowGitHub(apk, bytes: bytes)),
+        installer: FakeInstaller(dir),
+        current: '1.1.0',
+        platform: UpdatePlatform.android,
+      );
+      await pumpApp(tester, data: sample(), updates: u);
+      await tester.tap(find.text("See what's new"));
+      await tester.pumpAndSettle();
+      expect(find.text('Update'), findsOneWidget);
+
+      // The download writes a real file, so it runs outside the fake clock.
+      late Future<void> run;
+      await tester.runAsync(() async {
+        run = u.update();
+        apk.add(bytes.sublist(0, mb));
+        while (u.progress == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+      });
+      await tester.pump();
+      final progress = find.text('Downloading, 1.0 MB of 2.0 MB (50%)');
+      expect(progress, findsOneWidget);
+      expect(
+        tester.getTopLeft(progress).dy,
+        lessThan(tester.getTopLeft(find.text('A thing.')).dy),
+        reason: 'progress comes before the notes',
+      );
+
+      // A tap outside doesn't close it while downloading.
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pump();
+      expect(progress, findsOneWidget);
+
+      await tester.tap(find.text('Hide'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(progress, findsNothing);
+      expect(find.text('Downloading Worthly 1.2.0, 50%'), findsOneWidget);
+
+      await tester.tap(find.text('Show'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Cancel download'));
+      await tester.pump();
+      expect(u.status, UpdateStatus.available);
+      expect(find.text('Update'), findsOneWidget);
+
+      await tester.runAsync(() async {
+        apk.add(bytes.sublist(mb));
+        await apk.close();
+        await run;
+      });
+      expect(dir.listSync(recursive: true).whereType<File>(), isEmpty);
+    });
+
+    testWidgets('settings can turn the check off', (tester) async {
+      final state = await pumpApp(
+        tester,
+        data: sample(),
+        updates: updater(installer(), UpdatePlatform.android),
+      );
+      await tester.tap(find.text('Settings').first);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Check for updates'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Check for updates'));
+      await tester.pumpAndSettle();
+      expect(state.settings.checkForUpdates, isFalse);
+      expect(state.updates!.release, isNull);
+      expect(find.text('Check now'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Check now'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Check now'));
+      await tester.pumpAndSettle();
+      expect(find.text('See update'), findsOneWidget);
+    });
+
+    testWidgets('no update settings when the build has no updater', (
+      tester,
+    ) async {
+      await pumpApp(tester, data: sample());
+      await tester.tap(find.text('Settings').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Check for updates'), findsNothing);
+    });
   });
 }

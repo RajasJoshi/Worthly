@@ -18,6 +18,15 @@ uses [Semantic Versioning](https://semver.org/).
 - On a computer, the entry screen shows each asset's change since the
   previous entry as a percentage under the amount. Debts show the amount
   only.
+- Worthly checks GitHub for a new version when it opens, and again when you
+  come back to it a day later. When there is one, the Log says so and shows
+  what's new. On Android, Update downloads it, checks it against the
+  release's checksums and hands it to Android's installer, which asks you
+  to confirm. The update window shows the download's progress and can
+  cancel it; if you hide the window, the Log shows the progress. On Windows, macOS and Linux, Update opens the release page.
+  The check sends nothing about you or your data, and Settings > App >
+  Check for updates turns it off. Builds for app stores leave it out.
+
 ### Security
 
 - The release workflow stops if any Android signing secret is missing,
@@ -36,8 +45,20 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The Android app asks for permission to install apps, so it can install
+  an update you chose to download. Android asks you to allow this the first
+  time you update.
 - Restoring a backup keeps only the five newest copies of the data it
   replaced, instead of one copy per restore forever.
+
+### Development
+
+- The GitHub release notes are this version's section of the changelog.
+- The release stops if the tag doesn't match the version in
+  `pubspec.yaml`.
+- The `.aab` on the release is built for app stores, without the in-app
+  updater. CI checks that the install permission is in the GitHub build
+  and not in the store build.
 
 ## 1.1.0
 

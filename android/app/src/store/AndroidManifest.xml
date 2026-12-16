@@ -1,0 +1,14 @@
+<!-- Merged into release builds made with -Pworthly.store=true, for app
+     stores. Removes what the in-app updater needs, because stores update
+     the app themselves. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission
+        android:name="android.permission.REQUEST_INSTALL_PACKAGES"
+        tools:node="remove"/>
+    <application>
+        <receiver
+            android:name="io.github.rajasjoshi.worthly.UpdateStatusReceiver"
+            tools:node="remove"/>
+    </application>
+</manifest>
