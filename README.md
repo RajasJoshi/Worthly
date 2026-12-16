@@ -10,6 +10,8 @@ balances (money in, out and market moves) and what came from exchange rates.
 - Any of 30 major currencies, with rates from the European Central Bank
 - Net worth chart, history of entries and a breakdown by type and by
   currency
+- Growth by type over 6 months, a year or all entries, with a chart for
+  each type and how much came from exchange rates
 - A type for each item, such as cash, stocks, retirement or a mortgage,
   plus account types from India, the UK, the US, Canada and Australia
   (fixed deposits, PPF, ISAs, 401(k)s and more)
@@ -72,6 +74,7 @@ Publishing a release, signing and app store notes are in
 | Data model and JSON format | `lib/src/model.dart` |
 | Item types and account types | `lib/src/asset_class.dart` |
 | Totals, change split, breakdown | `lib/src/calc.dart` |
+| Growth by type over a range | `lib/src/growth.dart` |
 | Exchange rates (Frankfurter) | `lib/src/rates.dart` |
 | Update check and install | `lib/src/updates.dart`, `android/.../UpdateInstaller.kt` |
 | Backup files and encryption | `lib/src/backup.dart` |
@@ -83,6 +86,13 @@ Publishing a release, signing and app store notes are in
 **Change split.** Between two entries, the balance part values both entries'
 items at the *earlier* entry's rates, so it shows what changed if rates had
 stood still. The rest of the change is put down to exchange rates.
+
+**Growth by type.** Over a range of entries, each type's change is split the
+same way between each entry and the next, and the parts are added up. So a
+type's balance and exchange rate parts add up to its whole change, and the
+types' changes add up to the change in net worth. A debt counts by what it
+did to net worth: paying it down is a rise. Entries still waiting on rates
+are left out, as on the chart.
 
 **Types.** Every item has one broad type (cash and bank, stocks and funds,
 bonds, retirement, property, vehicles, crypto, gold and metals, other

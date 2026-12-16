@@ -280,9 +280,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('By type'), findsOneWidget);
     // Cash and Savings are both "Other assets" from before types existed.
-    expect(find.text('Other assets'), findsOneWidget);
+    // Each type is listed again under Growth by type.
+    expect(find.text('Other assets'), findsNWidgets(2));
     expect(find.text('100% of what you own · 2 items'), findsOneWidget);
-    expect(find.text('Credit cards'), findsOneWidget);
+    expect(find.text('Credit cards'), findsNWidgets(2));
     expect(find.text('100% of what you owe · 1 item'), findsOneWidget);
   });
 
