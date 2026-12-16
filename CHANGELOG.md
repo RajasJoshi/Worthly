@@ -18,6 +18,26 @@ uses [Semantic Versioning](https://semver.org/).
 - On a computer, the entry screen shows each asset's change since the
   previous entry as a percentage under the amount. Debts show the amount
   only.
+### Security
+
+- The release workflow stops if any Android signing secret is missing,
+  instead of quietly signing the APK and AAB with the debug key. It also
+  checks that both files carry the upload key's certificate before the
+  release is made.
+- Android's recent apps no longer show a picture of Worthly with your
+  amounts. On Android 13 and later this is always on, and screenshots still
+  work. On Android 12 and earlier it is on while the app lock or "Hide
+  amounts on opening" is on, and then screenshots of Worthly are blocked
+  too, because Android has no other way to do it there.
+- On Linux and macOS, the data file, its temporary file and the copies kept
+  before a restore are readable only by your user account, and so is the
+  folder they are in. Files written by earlier versions are closed up the
+  next time the app opens.
+
+### Changed
+
+- Restoring a backup keeps only the five newest copies of the data it
+  replaced, instead of one copy per restore forever.
 
 ## 1.1.0
 

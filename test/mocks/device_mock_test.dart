@@ -10,6 +10,7 @@ import 'package:worthly/src/device.dart';
 import 'mocks.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late MockLocalAuth auth;
   late SystemDevice device;
 
@@ -85,6 +86,54 @@ void main() {
         reason: code.name,
       );
     }
+  });
+
+  group('private screen', () {
+    const channel = MethodChannel('io.github.rajasjoshi.worthly/privacy');
+    late List<MethodCall> calls;
+
+    setUp(() {
+      calls = [];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            return null;
+          });
+    });
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    test('is sent to Android', () async {
+      final android = SystemDevice(auth: auth, canLock: true, android: true);
+      android.setPrivateScreen(true);
+      android.setPrivateScreen(false);
+      await pumpEventQueue();
+      expect(calls.map((c) => (c.method, c.arguments)), [
+        ('setPrivate', true),
+        ('setPrivate', false),
+      ]);
+    });
+
+    test('is not sent on other platforms', () async {
+      final desktop = SystemDevice(auth: auth, canLock: true, android: false);
+      desktop.setPrivateScreen(true);
+      await pumpEventQueue();
+      expect(calls, isEmpty);
+    });
+
+    test('a failure on Android is ignored', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            channel,
+            (call) async => throw PlatformException(code: 'nope'),
+          );
+      final android = SystemDevice(auth: auth, canLock: true, android: true);
+      android.setPrivateScreen(true);
+      await pumpEventQueue();
+    });
   });
 
   test('platforms without a lock never prompt', () async {
