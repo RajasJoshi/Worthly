@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:worthly/src/calc.dart';
 import 'package:worthly/src/currencies.dart';
 import 'package:worthly/src/model.dart';
 import 'package:worthly/src/money.dart';
@@ -83,6 +84,22 @@ void main() {
           throw StateError('"$text" read back as ${parseDate(text)}, want $d');
         }
       }
+    },
+  );
+
+  fuzz<(double, double)>(
+    'formatPercent of any growth is short and well formed',
+    generate: (r) =>
+        (randomAmount(r) * (r.nextBool() ? 1 : -1), randomAmount(r)),
+    encode: (t) => utf8.encode('${t.$1} ${t.$2}'),
+    check: (t) {
+      final p = growthPercent(t.$1, t.$2);
+      if (p == null) return;
+      final text = formatPercent(p);
+      final ok = RegExp(
+        r'^(over [+−]999,999%|0\.0%|[+−](\d{1,3}(,\d{3})*|\d{1,2}\.\d)%)$',
+      ).hasMatch(text);
+      if (!ok) throw StateError('${t.$1} / ${t.$2} -> $p -> "$text"');
     },
   );
 }

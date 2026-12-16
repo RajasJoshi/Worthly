@@ -49,6 +49,15 @@ AppData sample() => AppData(
   ],
 );
 
+/// Opens the phone's History page, scrolling the Log first so the button
+/// isn't under the New entry button.
+Future<void> openHistory(WidgetTester tester) async {
+  await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+  await tester.pumpAndSettle();
+  await tester.tap(find.textContaining('See all'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('welcome, first entry, then the log shows the total', (
     tester,
@@ -77,15 +86,118 @@ void main() {
     await pumpApp(tester, data: sample());
     // 1100 + 1100 - 200 = 2000 now; 1000 + 1080 = 2080 before.
     expect(find.text(r'$2,000'), findsWidgets);
-    expect(find.text('−\$80'), findsWidgets);
+    // Each change is also a share of the 2080 it started from.
+    expect(find.text('−\$80 (−3.8%)'), findsWidgets);
     // Balances: +100 cash, -200 card; rates: +20 on the euros.
-    expect(find.text('−\$100'), findsWidgets);
-    expect(find.text(r'+$20'), findsWidgets);
+    expect(find.text('−\$100 (−4.8%)'), findsWidgets);
+    expect(find.text(r'+$20 (+1.0%)'), findsWidgets);
 
     await tester.tap(find.byTooltip('Hide amounts'));
     await tester.pumpAndSettle();
     expect(find.text(r'$2,000'), findsNothing);
     expect(find.text(mask), findsWidgets);
+    expect(find.textContaining('%)'), findsNothing);
+  });
+
+  testWidgets('the chart shows the change over its range', (tester) async {
+    final data = sample();
+    await pumpApp(
+      tester,
+      data: AppData(
+        settings: data.settings,
+        entries: [
+          // Before the one-year range, so left out until All is picked.
+          entry(DateTime(2025, 6, 1), const [
+            Item(name: 'Cash', currency: 'USD', value: 1000),
+          ], id: 'old'),
+          ...data.entries,
+        ],
+      ),
+    );
+    // 2080 on 1 Oct 2026 to 2000 now.
+    expect(find.text('since 1 Oct 2026'), findsOneWidget);
+    expect(find.text('−\$80 (−3.8%)'), findsWidgets);
+
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    // 1000 on 1 Jun 2025 to 2000 now.
+    expect(find.text('since 1 Jun 2025'), findsOneWidget);
+    expect(find.text(r'+$1,000 (+100%)'), findsOneWidget);
+  });
+
+  testWidgets('the entry screen shows the change as a percentage', (
+    tester,
+  ) async {
+    await pumpApp(tester, data: sample());
+    // The newest entry comes first in the table.
+    await tester.tap(find.text('Edit').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Since 1 Oct 2026'), findsOneWidget);
+    expect(find.text('−\$80 (−3.8%)'), findsOneWidget);
+    expect(find.text('−\$100 (−4.8%)'), findsOneWidget);
+    expect(find.text(r'+$20 (+1.0%)'), findsOneWidget);
+    // Cash went from 1000 to 1100.
+    expect(find.text(r'+$100'), findsOneWidget);
+    expect(find.text('+10.0%'), findsOneWidget);
+  });
+
+  testWidgets('no percentage for a change that rounds to nothing', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      data: AppData(
+        settings: const Settings(homeCurrency: 'USD'),
+        entries: [
+          entry(DateTime(2026, 10, 1), const [
+            Item(name: 'Cash', currency: 'USD', value: 1000),
+          ], id: 'a'),
+          entry(DateTime(2026, 11, 1), const [
+            Item(name: 'Cash', currency: 'USD', value: 1100),
+          ], id: 'b'),
+        ],
+      ),
+    );
+    expect(find.text(r'+$100 (+10.0%)'), findsWidgets);
+    // Rates didn't move.
+    expect(find.text(r'$0'), findsOneWidget);
+    expect(find.textContaining('(0.0%)'), findsNothing);
+  });
+
+  testWidgets('no percentage when net worth started at zero or below', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      data: AppData(
+        settings: const Settings(homeCurrency: 'USD'),
+        entries: [
+          entry(DateTime(2026, 10, 1), const [
+            Item(name: 'Cash', currency: 'USD', value: 500),
+            Item(name: 'Loan', currency: 'USD', value: 1000, owed: true),
+          ], id: 'a'),
+          entry(DateTime(2026, 11, 1), const [
+            Item(name: 'Cash', currency: 'USD', value: 800),
+            Item(name: 'Loan', currency: 'USD', value: 900, owed: true),
+          ], id: 'b'),
+        ],
+      ),
+    );
+    // From −500 to −100.
+    expect(find.text(r'+$400'), findsWidgets);
+    expect(find.textContaining('%)'), findsNothing);
+
+    await tester.tap(find.text('Edit').first);
+    await tester.pumpAndSettle();
+    // The total, all of it from balances.
+    expect(find.text(r'+$400'), findsNWidgets(2));
+    expect(find.textContaining('%)'), findsNothing);
+    // Cash, an asset, grew by 60%. The loan shrank by $100, with no
+    // percentage.
+    expect(find.text(r'+$300'), findsOneWidget);
+    expect(find.text('+60.0%'), findsOneWidget);
+    expect(find.text(r'+$100'), findsOneWidget);
+    expect(find.textContaining('%'), findsOneWidget);
   });
 
   testWidgets('deleting an entry asks first', (tester) async {
@@ -132,6 +244,14 @@ void main() {
     await pumpApp(tester, data: sample(), size: const Size(400, 860));
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.text('See all 2 entries'), findsOneWidget);
+    // Since the last entry, and over the chart's range.
+    expect(find.text('−\$80 (−3.8%)'), findsNWidgets(2));
+
+    await openHistory(tester);
+    expect(find.text('History'), findsOneWidget);
+    expect(find.text('−\$80 (−3.8%)'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Breakdown').last);
     await tester.pumpAndSettle();
@@ -182,8 +302,7 @@ void main() {
       data: sample(),
       size: const Size(400, 860),
     );
-    await tester.tap(find.text('See all 2 entries'));
-    await tester.pumpAndSettle();
+    await openHistory(tester);
     // The newest entry has Cash, Savings and Card.
     await tester.tap(find.text('3 items'));
     await tester.pumpAndSettle();

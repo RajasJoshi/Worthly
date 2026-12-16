@@ -66,6 +66,29 @@ String formatMoney(
   return '$sign$body';
 }
 
+/// A signed percentage, such as +8.5%, −3.8% or +1,250%: one decimal
+/// under 100%, whole numbers from there. A value that rounds to nothing
+/// shows as 0.0%, with no sign. A million percent or more shows as
+/// "over +999,999%", and a value that isn't a number as "–".
+String formatPercent(double percent) {
+  if (percent.isNaN) return '–';
+  final abs = percent.abs();
+  if (abs >= 999999.5) {
+    return 'over ${percent < 0 ? minus : '+'}999,999%';
+  }
+  final places = abs < 99.95 ? 1 : 0;
+  final text = abs.toStringAsFixed(places);
+  final dot = text.indexOf('.');
+  final whole = dot < 0 ? text : text.substring(0, dot);
+  final frac = dot < 0 ? '' : text.substring(dot);
+  final sign = double.parse(text) == 0
+      ? ''
+      : percent < 0
+      ? minus
+      : '+';
+  return '$sign${groupDigits(whole)}$frac%';
+}
+
 /// Whole-unit amount, as used for totals.
 String formatTotal(
   double amount,

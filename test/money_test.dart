@@ -73,6 +73,32 @@ void main() {
     });
   });
 
+  group('formatPercent', () {
+    test('one decimal under 100%, signed', () {
+      expect(formatPercent(8.46), '+8.5%');
+      expect(formatPercent(-3.846), '−3.8%');
+      expect(formatPercent(99.94), '+99.9%');
+    });
+
+    test('whole numbers from 100%, grouped', () {
+      expect(formatPercent(99.96), '+100%');
+      expect(formatPercent(-100), '−100%');
+      expect(formatPercent(1250.4), '+1,250%');
+    });
+
+    test('nothing shows as 0.0% with no sign', () {
+      expect(formatPercent(0), '0.0%');
+      expect(formatPercent(0.04), '0.0%');
+      expect(formatPercent(-0.04), '0.0%');
+    });
+
+    test('huge and odd values stay short', () {
+      expect(formatPercent(2e6), 'over +999,999%');
+      expect(formatPercent(double.negativeInfinity), 'over −999,999%');
+      expect(formatPercent(double.nan), '–');
+    });
+  });
+
   test('formatDate', () {
     expect(formatDate(DateTime(2026, 12, 1)), '1 Dec 2026');
   });

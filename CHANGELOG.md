@@ -6,6 +6,18 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Each change in net worth also shows as a percentage of the net worth it
+  started from, such as +₹2,39,451 (+8.5%): on the Log, in the list of
+  entries and on the entry screen, for the total and for the balances and
+  exchange rate parts. No percentage shows when net worth started at zero
+  or below, or while amounts are hidden.
+- The net worth chart says how much net worth changed over the range it
+  shows (6 months, 1 year or All), in amount and percentage.
+- On a computer, the entry screen shows each asset's change since the
+  previous entry as a percentage under the amount. Debts show the amount
+  only.
 ### Security
 
 - The release workflow stops if any Android signing secret is missing,

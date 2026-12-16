@@ -70,6 +70,19 @@ ChangeSplit? changeBetween(Entry previous, Entry current, String view) {
   return ChangeSplit(after - before, newSum - oldSum);
 }
 
+/// [change] as a percentage of [before], the net worth it started from:
+/// +10 means a tenth more than before.
+///
+/// Null when [before] is zero or below, or under one whole unit, which is
+/// what totals show. Growth from nothing has no percentage, and a share of
+/// a negative net worth would point the wrong way: going from −1,000 to
+/// −500 is better, but is −50% of where it started.
+double? growthPercent(double change, double before) {
+  if (!change.isFinite || !before.isFinite || before < 0.5) return null;
+  final p = change / before * 100;
+  return p.isFinite ? p : null;
+}
+
 /// The entry before [entry] in [entries] (oldest first) that has a total,
 /// or null.
 Entry? previousEntry(List<Entry> entries, Entry entry, String view) {

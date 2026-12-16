@@ -38,6 +38,7 @@ class _LogPageState extends State<LogPage> {
     final totals = entryTotals(latest, view);
     final prev = previousEntry(state.entries, latest, view);
     final split = prev == null ? null : changeBetween(prev, latest, view);
+    final before = prev == null ? null : entryNet(prev, view);
     final missing = state.entriesMissingRates;
     final series = chartSeries(
       state.entries,
@@ -55,17 +56,23 @@ class _LogPageState extends State<LogPage> {
       ),
       StatCard(
         label: 'Since last entry',
-        value: split == null ? const Text('–') : ChangeText(split.total),
+        value: split == null
+            ? const Text('–')
+            : ChangeText(split.total, base: before),
         note: prev == null ? null : 'Since ${formatDate(prev.date)}',
       ),
       StatCard(
         label: 'From your balances',
-        value: split == null ? const Text('–') : ChangeText(split.balances),
+        value: split == null
+            ? const Text('–')
+            : ChangeText(split.balances, base: before),
         note: 'Money in, out, market moves',
       ),
       StatCard(
         label: 'From exchange rates',
-        value: split == null ? const Text('–') : ChangeText(split.rates),
+        value: split == null
+            ? const Text('–')
+            : ChangeText(split.rates, base: before),
         note: 'Same balances, new rates',
       ),
     ];
@@ -132,7 +139,7 @@ class _LogPageState extends State<LogPage> {
               ],
             )
           else
-            _PhoneSummary(totals: totals, split: split),
+            _PhoneSummary(totals: totals, split: split, before: before),
           SectionTitle(
             'Net worth over time',
             trailing: SegmentedButton<ChartRange>(
@@ -153,10 +160,19 @@ class _LogPageState extends State<LogPage> {
           Card(
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: NetWorthChart(
-                points: series,
-                format: fmt.total,
-                height: wide ? 260 : 200,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (series.length >= 2) ...[
+                    _RangeChange(series),
+                    const SizedBox(height: 8),
+                  ],
+                  NetWorthChart(
+                    points: series,
+                    format: fmt.total,
+                    height: wide ? 260 : 200,
+                  ),
+                ],
               ),
             ),
           ),
@@ -185,9 +201,16 @@ class _LogPageState extends State<LogPage> {
 }
 
 class _PhoneSummary extends StatelessWidget {
-  const _PhoneSummary({required this.totals, required this.split});
+  const _PhoneSummary({
+    required this.totals,
+    required this.split,
+    required this.before,
+  });
   final Totals? totals;
   final ChangeSplit? split;
+
+  /// Net worth at the previous entry, for the percentages.
+  final double? before;
 
   @override
   Widget build(BuildContext context) {
@@ -211,13 +234,17 @@ class _PhoneSummary extends StatelessWidget {
           ),
         if (s != null) ...[
           const SizedBox(height: 4),
-          Row(
+          // Wraps, so a long change with its percentage fits a phone.
+          Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.end,
             children: [
               ChangeText(
                 s.total,
+                base: before,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
-              Text('  since last entry', style: TextStyle(color: c.muted)),
+              Text('since last entry', style: TextStyle(color: c.muted)),
             ],
           ),
           const SizedBox(height: 12),
@@ -234,7 +261,7 @@ class _PhoneSummary extends StatelessWidget {
                           'From your balances',
                           style: TextStyle(color: c.muted, fontSize: 12),
                         ),
-                        ChangeText(s.balances),
+                        ChangeText(s.balances, base: before),
                       ],
                     ),
                   ),
@@ -246,7 +273,7 @@ class _PhoneSummary extends StatelessWidget {
                           'From exchange rates',
                           style: TextStyle(color: c.muted, fontSize: 12),
                         ),
-                        ChangeText(s.rates),
+                        ChangeText(s.rates, base: before),
                       ],
                     ),
                   ),
@@ -255,6 +282,34 @@ class _PhoneSummary extends StatelessWidget {
             ),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// How net worth changed across the chart's range: from its first point to
+/// its last, in amount and percentage.
+class _RangeChange extends StatelessWidget {
+  const _RangeChange(this.series);
+  final List<({DateTime date, double net})> series;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final first = series.first;
+    return Wrap(
+      spacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.end,
+      children: [
+        ChangeText(
+          series.last.net - first.net,
+          base: first.net,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        Text(
+          'since ${formatDate(first.date)}',
+          style: TextStyle(color: c.muted),
+        ),
       ],
     );
   }
@@ -340,12 +395,12 @@ class _EmptyLog extends StatelessWidget {
   }
 }
 
-/// Rows of (entry, net, change) newest first.
-List<({Entry entry, double? net, double? change})> _rows(
-  List<Entry> entries,
-  String view,
-) {
-  final out = <({Entry entry, double? net, double? change})>[];
+typedef _LogRow = ({Entry entry, double? net, double? change, double? base});
+
+/// Rows of (entry, net, change since the entry before, that entry's net)
+/// newest first.
+List<_LogRow> _rows(List<Entry> entries, String view) {
+  final out = <_LogRow>[];
   double? lastNet;
   for (final e in entries) {
     final net = entryNet(e, view);
@@ -353,6 +408,7 @@ List<({Entry entry, double? net, double? change})> _rows(
       entry: e,
       net: net,
       change: net != null && lastNet != null ? net - lastNet : null,
+      base: lastNet,
     ));
     if (net != null) lastNet = net;
   }
@@ -401,7 +457,7 @@ class EntryTable extends StatelessWidget {
                       DataCell(
                         r.change == null
                             ? const Text('–')
-                            : ChangeText(r.change!),
+                            : ChangeText(r.change!, base: r.base),
                       ),
                       DataCell(
                         TextButton(
@@ -455,7 +511,11 @@ class HistoryPage extends StatelessWidget {
                   ),
                 ),
                 if (r.change != null)
-                  ChangeText(r.change!, style: const TextStyle(fontSize: 12)),
+                  ChangeText(
+                    r.change!,
+                    base: r.base,
+                    style: const TextStyle(fontSize: 12),
+                  ),
               ],
             ),
             onTap: () => openEntry(context, entry: r.entry),

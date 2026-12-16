@@ -4,6 +4,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
+import '../calc.dart';
 import '../currencies.dart';
 import '../model.dart';
 import '../money.dart';
@@ -50,11 +51,23 @@ class Fmt {
 }
 
 /// A signed change, green for up and red for down.
+///
+/// With [base], the net worth the change started from, the change is also
+/// shown as a percentage of it, such as +₹2,39,451 (+8.5%). The percentage
+/// is left out when [base] is zero or below (see [growthPercent]), when the
+/// change rounds to nothing and while amounts are hidden.
 class ChangeText extends StatelessWidget {
-  const ChangeText(this.value, {super.key, this.style, this.currency});
+  const ChangeText(
+    this.value, {
+    super.key,
+    this.style,
+    this.currency,
+    this.base,
+  });
   final double value;
   final TextStyle? style;
   final String? currency;
+  final double? base;
 
   @override
   Widget build(BuildContext context) {
@@ -65,8 +78,13 @@ class ChangeText extends StatelessWidget {
         : value > 0
         ? c.gain
         : c.loss;
+    final amount = Fmt(state).total(value, currency: currency, signed: true);
+    final b = base;
+    final percent = state.hidden || b == null || value.round() == 0
+        ? null
+        : growthPercent(value, b);
     return Text(
-      Fmt(state).total(value, currency: currency, signed: true),
+      percent == null ? amount : '$amount (${formatPercent(percent)})',
       style: (style ?? const TextStyle()).copyWith(
         color: color,
         fontFeatures: const [FontFeature.tabularFigures()],

@@ -644,6 +644,10 @@ class _EntryPageState extends State<EntryPage> {
     return name.isEmpty ? 'Type' : 'Type of $name';
   }
 
+  /// The item's change since the previous entry. For an asset that had a
+  /// value, its percentage too, on a second line. A debt gets none: paying
+  /// a loan down is good news, but a smaller share of a loan reads as a
+  /// loss.
   Widget _itemChange(_Row r) {
     final p = _previousOf(r);
     final v = r.amount;
@@ -657,9 +661,24 @@ class _EntryPageState extends State<EntryPage> {
         : diff > 0
         ? c.gain
         : c.loss;
-    return Text(
+    final amount = Text(
       formatMoney(diff, r.currency, signed: true, indian: state.indian),
       style: TextStyle(color: color),
+    );
+    final percent = r.owed || p.owed || diff == 0
+        ? null
+        : growthPercent(diff, p.value);
+    if (percent == null) return amount;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        amount,
+        Text(
+          formatPercent(percent),
+          style: TextStyle(color: color, fontSize: 12),
+        ),
+      ],
     );
   }
 
@@ -724,6 +743,7 @@ class _EntryPageState extends State<EntryPage> {
     final split = prev == null || totals == null
         ? null
         : changeBetween(prev, draft, home);
+    final before = prev == null ? null : entryNet(prev, home);
     final fmt = Fmt(state);
     return Card(
       child: Padding(
@@ -749,12 +769,16 @@ class _EntryPageState extends State<EntryPage> {
                       spacing: 6,
                       children: [
                         Text('Balances', style: TextStyle(color: c.muted)),
-                        ChangeText(split.balances, currency: home),
+                        ChangeText(
+                          split.balances,
+                          currency: home,
+                          base: before,
+                        ),
                         Text(
                           '· Exchange rate',
                           style: TextStyle(color: c.muted),
                         ),
-                        ChangeText(split.rates, currency: home),
+                        ChangeText(split.rates, currency: home, base: before),
                       ],
                     ),
                 ],
@@ -771,6 +795,7 @@ class _EntryPageState extends State<EntryPage> {
                   ChangeText(
                     split.total,
                     currency: home,
+                    base: before,
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w600,
