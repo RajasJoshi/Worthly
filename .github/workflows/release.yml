@@ -94,7 +94,9 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           aab=build/app/outputs/bundle/release/app-release.aab
           "$build_tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/apk-certs.txt"
-          apk_certs=$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-certs.txt" | sort -u)
+          # Newer apksigner versions name signers "Signer #1" or by SDK range,
+          # such as "Signer (minSdkVersion=24, maxSdkVersion=32)", so match both.
+          apk_certs=$(sed -n 's/^Signer .*certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-certs.txt" | sort -u)
           # An .aab is signed like a jar, so keytool can read its certificate.
           # It prints the digest as colon-separated hex.
           aab_certs=$(keytool -printcert -jarfile "$aab" \
@@ -104,6 +106,8 @@ jobs:
           echo "AAB signed by: ${aab_certs:-nothing}"
           if [ "$apk_certs" != "$expected" ] || [ "$aab_certs" != "$expected" ]; then
             echo "::error::The APK or AAB is not signed with the upload key alone."
+            echo "apksigner said:"
+            cat "$RUNNER_TEMP/apk-certs.txt"
             exit 1
           fi
       - run: |
