@@ -1,6 +1,8 @@
 // Copyright 2026 The Worthly authors.
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'backup.dart';
@@ -9,6 +11,7 @@ import 'device.dart';
 import 'model.dart';
 import 'rates.dart';
 import 'storage.dart';
+import 'updates.dart';
 
 /// Everything the screens read and change. Every change is saved at once.
 class AppState extends ChangeNotifier {
@@ -16,12 +19,17 @@ class AppState extends ChangeNotifier {
     required this.storage,
     required this.rates,
     required this.device,
+    this.updates,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
   final Storage storage;
   final RateSource rates;
   final Device device;
+
+  /// Checks for and installs new releases. Null in builds without the
+  /// updater, such as app store builds, and in most tests.
+  final Updater? updates;
   final DateTime Function() clock;
 
   AppData data = AppData();
@@ -60,6 +68,11 @@ class AppState extends ChangeNotifier {
     _syncPrivateScreen();
     loaded = true;
     notifyListeners();
+    final u = updates;
+    if (u != null) {
+      await u.cleanUp();
+      if (settings.checkForUpdates) unawaited(u.check());
+    }
   }
 
   Future<void> _commit(AppData next, {bool changed = true}) async {
@@ -109,6 +122,7 @@ class AppState extends ChangeNotifier {
       changed = true;
     }
     if (changed) notifyListeners();
+    unawaited(updates?.resumed(automatic: settings.checkForUpdates));
   }
 
   /// Stays locked unless the device confirms it's the owner. A device
@@ -130,7 +144,14 @@ class AppState extends ChangeNotifier {
 
   Future<void> updateSettings(Settings next) async {
     if (next.homeCurrency != settings.homeCurrency) _view = null;
+    final checks = next.checkForUpdates;
+    final checkedBefore = settings.checkForUpdates;
     await _commit(data.copyWith(settings: next));
+    if (checks && !checkedBefore) {
+      unawaited(updates?.check());
+    } else if (!checks && checkedBefore) {
+      updates?.clear();
+    }
   }
 
   /// Turning the lock on asks for the device password first, so nobody
@@ -255,7 +276,8 @@ class AppState extends ChangeNotifier {
   );
 
   /// Replaces all data with [backup]. A copy of the current data is saved
-  /// first. The lock setting belongs to this device and is kept.
+  /// first. The lock and update check settings belong to this device and
+  /// are kept.
   Future<String?> restore(AppData backup) async {
     String? copy;
     if (entries.isNotEmpty || settings.homeCurrency != null) {
@@ -264,7 +286,10 @@ class AppState extends ChangeNotifier {
     _view = null;
     await _commit(
       backup.copyWith(
-        settings: backup.settings.copyWith(lockApp: settings.lockApp),
+        settings: backup.settings.copyWith(
+          lockApp: settings.lockApp,
+          checkForUpdates: settings.checkForUpdates,
+        ),
       ),
       changed: false,
     );

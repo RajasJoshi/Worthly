@@ -21,6 +21,10 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        updates = UpdateInstaller(
+            this,
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UpdateInstaller.CHANNEL),
+        )
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PRIVACY_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -32,6 +36,14 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
     }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        updates?.detach()
+        updates = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    private var updates: UpdateInstaller? = null
 
     // Older Android versions can only keep the screen out of the recent
     // apps with FLAG_SECURE, which also blocks screenshots and screen

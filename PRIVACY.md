@@ -1,6 +1,6 @@
 # Privacy policy
 
-_Last updated: 14 December 2026_
+_Last updated: 16 December 2026_
 
 Worthly is a free, open-source app. This policy covers the app on all
 platforms (Android, Windows, macOS and Linux).
@@ -22,17 +22,41 @@ can read it. On Linux and macOS the app makes its folder and files readable
 only by your own user account. Restoring a backup first keeps a copy of the
 data it replaces in the same folder; the five newest copies are kept.
 
-## The one network request
+## Network requests
+
+The app makes two kinds of request. Neither contains your amounts, item
+names or anything else you entered, and neither identifies you. Like any
+web server, the servers can see the IP address a request comes from.
+
+### Exchange rates
 
 To convert currencies, the app asks [Frankfurter](https://frankfurter.dev)
 for the exchange rates of a date. The request contains only that date and
-your home currency's code (for example `2026-12-01` and `INR`). It contains
-none of your amounts or item names. Frankfurter, like any web server, can
-see the IP address the request comes from. See Frankfurter's own site for
-how it handles requests.
+your home currency's code (for example `2026-12-01` and `INR`). See
+Frankfurter's own site for how it handles requests.
 
 You can type rates yourself instead, and the app works without a network
 connection.
+
+### Checking for updates
+
+The copies of Worthly downloaded from GitHub ask GitHub for the latest
+release of Worthly when the app opens, and when you come back to it a day
+or more after the last check. The request is the same for everyone: it names Worthly's repository,
+not you, your device or the version you have, and it carries no cookies.
+The app compares the answer with its own version on your device. Nothing
+about the check is saved.
+
+On Android, tapping Update downloads the new version from GitHub, checks
+it against the checksums published with the release and hands it to
+Android's installer, which asks you to confirm. On Windows, macOS and
+Linux, Update opens the release page in your browser instead. Nothing is
+downloaded unless you tap Update.
+
+Turn this off in Settings > App > Check for updates. Builds made for app
+stores leave the check out entirely, because the store updates the app. See
+[GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)
+for how GitHub handles requests.
 
 ## Files you save
 
@@ -42,7 +66,11 @@ backups are encrypted on your device before they are written.
 
 ## Permissions (Android)
 
-- **Internet:** to fetch exchange rates.
+- **Internet:** to fetch exchange rates and, unless turned off, to check
+  GitHub for a new version.
+- **Install apps:** only in the copy from GitHub, so it can install an
+  update you chose to download. Android asks you to allow this the first
+  time, and still asks you to confirm each update.
 - **Biometric:** only if you turn on "Lock the app", to unlock with your
   fingerprint, face or device PIN. The app never receives your biometric data.
 

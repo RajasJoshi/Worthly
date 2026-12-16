@@ -10,6 +10,7 @@ import '../model.dart';
 import '../money.dart';
 import 'flows.dart';
 import 'theme.dart';
+import 'update_ui.dart';
 import 'widgets.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -162,6 +163,20 @@ class SettingsPage extends StatelessWidget {
                   value: s.hideOnOpen,
                   onChanged: (v) => set(s.copyWith(hideOnOpen: v)),
                 ),
+                if (state.updates != null) ...[
+                  const Divider(),
+                  SwitchListTile(
+                    title: const Text('Check for updates'),
+                    subtitle: Text(
+                      'Asks GitHub for the latest version when Worthly opens, '
+                      'and when you come back to it a day later. It sends '
+                      'nothing about you or your data.',
+                      style: muted,
+                    ),
+                    value: s.checkForUpdates,
+                    onChanged: (v) => set(s.copyWith(checkForUpdates: v)),
+                  ),
+                ],
               ],
             ),
           ),
@@ -244,6 +259,10 @@ class SettingsPage extends StatelessWidget {
                     'Free and open source. Rates from Frankfurter.',
                     style: muted,
                   ),
+                  if (state.updates != null) ...[
+                    const SizedBox(height: 4),
+                    UpdateStatusRow(updates: state.updates!),
+                  ],
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,

@@ -10,6 +10,7 @@ import 'chart.dart';
 import 'entry_page.dart';
 import 'flows.dart';
 import 'theme.dart';
+import 'update_ui.dart';
 import 'widgets.dart';
 
 Future<void> openEntry(BuildContext context, {Entry? entry}) => Navigator.of(
@@ -103,6 +104,7 @@ class _LogPageState extends State<LogPage> {
             ),
       body: PageBody(
         children: [
+          if (state.updates != null) UpdateNotice(updates: state.updates!),
           if (state.reminderDue)
             _Notice(
               text:

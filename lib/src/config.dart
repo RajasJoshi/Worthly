@@ -14,6 +14,14 @@ const sourceCodeUrl = 'https://github.com/RajasJoshi/worthly';
 /// Where people report problems.
 const reportProblemUrl = 'https://github.com/RajasJoshi/worthly/issues';
 
+/// Where releases are published. The update check only offers downloads
+/// and pages under this address.
+const releasesUrl = '$sourceCodeUrl/releases';
+
+/// The same repository in GitHub's API, which the update check asks for
+/// the latest release.
+const releasesApiUrl = 'https://api.github.com/repos/RajasJoshi/worthly';
+
 const licenceName = 'Apache License 2.0';
 const licenceUrl = 'https://www.apache.org/licenses/LICENSE-2.0';
 const rateSourceUrl = 'https://frankfurter.dev';

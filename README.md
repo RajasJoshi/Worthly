@@ -28,9 +28,10 @@ Report a problem: <https://github.com/RajasJoshi/worthly/issues>
 ## Privacy
 
 There is no account and no server. Your entries stay in one file on your
-device. The only network request the app makes is to
-[Frankfurter](https://frankfurter.dev) for exchange rates; it sends a date
-and a currency code, nothing else. See [PRIVACY.md](PRIVACY.md).
+device. The app asks [Frankfurter](https://frankfurter.dev) for exchange
+rates, sending a date and a currency code and nothing else. The copies
+from GitHub also ask GitHub whether a new version is out, which you can
+turn off in Settings. See [PRIVACY.md](PRIVACY.md).
 
 The app does not sync. To keep a copy elsewhere, use **Settings → Save a
 backup file** and upload the file to the cloud drive of your choice (for
@@ -72,6 +73,7 @@ Publishing a release, signing and app store notes are in
 | Item types and account types | `lib/src/asset_class.dart` |
 | Totals, change split, breakdown | `lib/src/calc.dart` |
 | Exchange rates (Frankfurter) | `lib/src/rates.dart` |
+| Update check and install | `lib/src/updates.dart`, `android/.../UpdateInstaller.kt` |
 | Backup files and encryption | `lib/src/backup.dart` |
 | Spreadsheet import and export | `lib/src/import.dart`, `lib/src/export.dart`, `lib/src/xlsx.dart`, `lib/src/csv.dart` |
 | Saving on the device | `lib/src/storage.dart` |
