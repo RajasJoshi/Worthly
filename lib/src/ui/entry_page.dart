@@ -37,6 +37,9 @@ class _Row {
   final key = UniqueKey();
   final TextEditingController name;
   final TextEditingController value;
+
+  /// The value field, so Next on the keyboard can move from row to row.
+  final valueFocus = FocusNode();
   String currency;
   AssetClass type;
   AccountKind? kind;
@@ -64,6 +67,7 @@ class _Row {
   void dispose() {
     name.dispose();
     value.dispose();
+    valueFocus.dispose();
   }
 }
 
@@ -690,9 +694,11 @@ class _EntryPageState extends State<EntryPage> {
     return Fmt(state).total(h);
   }
 
+  /// Phones: each item is a row with its value field, so a month's values
+  /// can be typed one after another with the keyboard's Next key. Tapping
+  /// the item's name opens the sheet for its name, currency and type.
   Widget _phoneList() {
     final c = context.colors;
-    final fmt = Fmt(state);
     if (rows.isEmpty) {
       return Text('No items yet.', style: TextStyle(color: c.muted));
     }
@@ -700,37 +706,137 @@ class _EntryPageState extends State<EntryPage> {
       child: Column(
         children: [
           for (final r in rows) ...[
-            ListTile(
-              key: r.key,
-              title: Text(r.name.text.isEmpty ? 'Unnamed item' : r.name.text),
-              subtitle: Text(
-                [
-                  r.currency,
-                  if (_previousOf(r) case final p?)
-                    'was ${fmt.money(p.value, p.currency)}',
-                  r.typeLabel,
-                ].join(' · '),
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    r.amount == null ? '–' : fmt.money(r.amount!, r.currency),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  IconButton(
-                    tooltip: 'Remove',
-                    icon: const Icon(Icons.close, size: 18),
-                    onPressed: () => _remove(r),
-                  ),
-                ],
-              ),
-              onTap: () => _addOrEditOnPhone(r),
-            ),
+            _phoneRow(r),
             if (r != rows.last) const Divider(),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _phoneRow(_Row r) {
+    final c = context.colors;
+    final fmt = Fmt(state);
+    final name = r.name.text.trim().isEmpty ? 'Unnamed item' : r.name.text;
+    final prev = _previousOf(r);
+    final last = r == rows.last;
+    final details = InkWell(
+      onTap: () => _addOrEditOnPhone(r),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(
+              '${r.currency} · ${r.typeLabel}',
+              style: TextStyle(color: c.muted, fontSize: 13),
+            ),
+            if (prev != null)
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: 'was ${fmt.money(prev.value, prev.currency)}',
+                    ),
+                    if (_changeOf(r) case final change?) ...[
+                      const TextSpan(text: ' · '),
+                      TextSpan(
+                        text: change.text,
+                        style: TextStyle(color: change.color),
+                      ),
+                    ],
+                  ],
+                ),
+                style: TextStyle(color: c.muted, fontSize: 13),
+              ),
+          ],
+        ),
+      ),
+    );
+    final field = TextField(
+      controller: r.value,
+      focusNode: r.valueFocus,
+      obscureText: state.hidden,
+      textAlign: TextAlign.right,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textInputAction: last ? TextInputAction.done : TextInputAction.next,
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+      decoration: InputDecoration(
+        hintText: '0',
+        prefixText: '${currencyOf(r.currency).symbol} ',
+      ),
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) {
+        final i = rows.indexOf(r);
+        if (i >= 0 && i + 1 < rows.length) {
+          rows[i + 1].valueFocus.requestFocus();
+        } else {
+          r.valueFocus.unfocus();
+        }
+      },
+    );
+    final remove = IconButton(
+      tooltip: 'Remove',
+      icon: const Icon(Icons.close, size: 18),
+      onPressed: () => _remove(r),
+    );
+    // With large text the field goes under the name, at full width.
+    final stacked = textFactor(context) > 1.3;
+    return Padding(
+      key: r.key,
+      padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: details),
+                    remove,
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 12, top: 4),
+                  child: field,
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: details),
+                const SizedBox(width: 12),
+                SizedBox(width: 140, child: field),
+                remove,
+              ],
+            ),
+    );
+  }
+
+  /// The item's change since the previous entry, as text and its colour,
+  /// such as "+₹2,50,000 (+10.0%)". Null when the value is the same, there
+  /// is nothing to compare or amounts are hidden. Debts get no percentage,
+  /// as on computers.
+  ({String text, Color color})? _changeOf(_Row r) {
+    final p = _previousOf(r);
+    final v = r.amount;
+    if (p == null || v == null || state.hidden) return null;
+    final diff = (r.owed ? -v : v) - p.signedValue;
+    if (diff == 0) return null;
+    final c = context.colors;
+    final color = diff > 0 ? c.gain : c.loss;
+    final amount = formatMoney(
+      diff,
+      r.currency,
+      signed: true,
+      indian: state.indian,
+    );
+    final percent = r.owed || p.owed ? null : growthPercent(diff, p.value);
+    return (
+      text: percent == null ? amount : '$amount (${formatPercent(percent)})',
+      color: color,
     );
   }
 
@@ -893,6 +999,9 @@ class _ItemSheetState extends State<_ItemSheet> {
           TextField(
             controller: value,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+            ],
             decoration: const InputDecoration(labelText: 'Value'),
           ),
           const SizedBox(height: 12),

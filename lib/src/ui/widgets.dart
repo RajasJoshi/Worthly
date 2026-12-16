@@ -371,6 +371,11 @@ class ViewCurrencyButton extends StatelessWidget {
 
 bool isWide(BuildContext context) => MediaQuery.sizeOf(context).width >= 900;
 
+/// How much larger than normal the user's text size makes body text: 1 at
+/// the default size, 2 at 200%.
+double textFactor(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(14) / 14;
+
 void showSnack(BuildContext context, String text, {SnackBarAction? action}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
