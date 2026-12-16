@@ -6,6 +6,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- The release workflow stops if any Android signing secret is missing,
+  instead of quietly signing the APK and AAB with the debug key. It also
+  checks that both files carry the upload key's certificate before the
+  release is made.
+
 ## 1.1.0
 
 ### Added

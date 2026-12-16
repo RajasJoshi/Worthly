@@ -85,13 +85,16 @@ Google Play needs builds signed with your own upload key.
    ```
 
 3. `flutter build appbundle --release` now signs with that key. Without
-   `key.properties`, release builds fall back to the debug key, which is fine
-   for testing and GitHub APKs but not for Play.
+   `key.properties`, a local release build falls back to the debug key,
+   which is only for testing on your own device.
 
 For the GitHub workflow, add these repository secrets:
 `ANDROID_KEYSTORE_BASE64` (the .jks file, base64-encoded),
 `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD` and `ANDROID_KEY_ALIAS`.
-If they are missing, the workflow builds a debug-signed APK.
+If any of them is missing, the Release workflow stops with an error that
+names it, instead of building with the debug key. After building, it checks
+that the APK and the AAB are signed with the upload key's certificate and
+no other, and stops if not.
 
 ## Google Play
 
