@@ -167,6 +167,54 @@ void main() {
     expect((s.storage as MemoryStorage).saves, 0);
   });
 
+  test(
+    'the screen is private while the lock or hidden amounts is on',
+    () async {
+      final device = FakeDevice();
+      final s = makeState(
+        device: device,
+        data: AppData(settings: const Settings(homeCurrency: 'USD')),
+      );
+      await s.init();
+      expect(device.privateScreen, [false]);
+
+      await s.updateSettings(s.settings.copyWith(hideOnOpen: true));
+      expect(s.privateScreen, isTrue);
+      expect(await s.setLock(true), UnlockResult.unlocked);
+      await s.updateSettings(s.settings.copyWith(hideOnOpen: false));
+      expect(s.privateScreen, isTrue);
+      expect(await s.setLock(false), UnlockResult.unlocked);
+      expect(s.privateScreen, isFalse);
+      // Only changes are sent, not every save.
+      await s.updateSettings(s.settings.copyWith(monthlyReminder: false));
+      expect(device.privateScreen, [false, true, false]);
+    },
+  );
+
+  test('the screen is private from the start when the lock is on', () async {
+    final device = FakeDevice();
+    final s = makeState(
+      device: device,
+      data: AppData(
+        settings: const Settings(homeCurrency: 'USD', lockApp: true),
+      ),
+    );
+    await s.init();
+    expect(device.privateScreen, [true]);
+  });
+
+  test('a lock setting with no lock on this platform is not private', () async {
+    final device = FakeDevice(canLock: false);
+    final s = makeState(
+      device: device,
+      data: AppData(
+        settings: const Settings(homeCurrency: 'USD', lockApp: true),
+      ),
+    );
+    await s.init();
+    expect(device.privateScreen, [false]);
+  });
+
   test('a damaged data file is never overwritten', () async {
     final broken = _BrokenStorage();
     final st = AppState(

@@ -17,6 +17,11 @@ settings are saved in one file in the app's private storage on your device.
 Uninstalling the app deletes it. On Android, the app opts out of Android's
 automatic cloud backup, so this file is not copied to Google's servers.
 
+The file is not encrypted, so anyone who can sign in to your device as you
+can read it. On Linux and macOS the app makes its folder and files readable
+only by your own user account. Restoring a backup first keeps a copy of the
+data it replaces in the same folder; the five newest copies are kept.
+
 ## The one network request
 
 To convert currencies, the app asks [Frankfurter](https://frankfurter.dev)

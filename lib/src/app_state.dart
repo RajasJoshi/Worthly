@@ -57,14 +57,32 @@ class AppState extends ChangeNotifier {
     }
     hidden = settings.hideOnOpen;
     locked = settings.lockApp && device.canLock;
+    _syncPrivateScreen();
     loaded = true;
     notifyListeners();
   }
 
   Future<void> _commit(AppData next, {bool changed = true}) async {
     data = changed ? next.copyWith(changedAt: clock()) : next;
+    _syncPrivateScreen();
     notifyListeners();
     if (loadError == null) await storage.save(data);
+  }
+
+  /// Whether the screen is kept out of the recent apps on Android 12 and
+  /// earlier, where doing so also blocks screenshots: only while the app
+  /// lock or hiding amounts on opening is on. Android 13 and later always
+  /// keep it out, with screenshots still allowed.
+  bool get privateScreen =>
+      (settings.lockApp && device.canLock) || settings.hideOnOpen;
+
+  bool? _privateScreenSent;
+
+  void _syncPrivateScreen() {
+    final on = privateScreen;
+    if (on == _privateScreenSent) return;
+    _privateScreenSent = on;
+    device.setPrivateScreen(on);
   }
 
   // View

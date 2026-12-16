@@ -1,6 +1,52 @@
 package io.github.rajasjoshi.worthly
 
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 // local_auth (the app lock) needs a FragmentActivity.
-class MainActivity : FlutterFragmentActivity()
+class MainActivity : FlutterFragmentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Android 13 and later: show a blank card in the recent apps
+        // instead of a picture of the screen, so amounts never show there.
+        // Screenshots still work.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(false)
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PRIVACY_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setPrivate" -> {
+                        setPrivate(call.arguments == true)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    // Older Android versions can only keep the screen out of the recent
+    // apps with FLAG_SECURE, which also blocks screenshots and screen
+    // sharing. The app turns it on only while the app lock or "Hide
+    // amounts on opening" is on.
+    private fun setPrivate(on: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
+        if (on) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    private companion object {
+        const val PRIVACY_CHANNEL = "io.github.rajasjoshi.worthly/privacy"
+    }
+}
