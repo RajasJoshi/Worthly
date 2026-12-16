@@ -72,6 +72,12 @@ class FakeDevice implements Device {
     unlockCalls++;
     return unlockResult;
   }
+
+  /// Every value passed to [setPrivateScreen], in order.
+  final privateScreen = <bool>[];
+
+  @override
+  void setPrivateScreen(bool on) => privateScreen.add(on);
 }
 
 AppState makeState({

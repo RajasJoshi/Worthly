@@ -12,6 +12,11 @@ uses [Semantic Versioning](https://semver.org/).
   instead of quietly signing the APK and AAB with the debug key. It also
   checks that both files carry the upload key's certificate before the
   release is made.
+- Android's recent apps no longer show a picture of Worthly with your
+  amounts. On Android 13 and later this is always on, and screenshots still
+  work. On Android 12 and earlier it is on while the app lock or "Hide
+  amounts on opening" is on, and then screenshots of Worthly are blocked
+  too, because Android has no other way to do it there.
 
 ## 1.1.0
 

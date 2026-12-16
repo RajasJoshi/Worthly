@@ -6,10 +6,11 @@
 /// tests can replace them.
 library;
 
+import 'dart:async';
 import 'dart:io' show Platform;
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 
 class PickedFile {
@@ -45,16 +46,26 @@ abstract class Device {
   /// [UnlockResult.unlocked] without a prompt the owner passed, except on
   /// platforms where [canLock] is false, which have no lock at all.
   Future<UnlockResult> unlock(String reason);
+
+  /// Asks the system to keep the screen out of places where others could
+  /// see it later, such as the recent-apps preview. Only Android 12 and
+  /// earlier use this: Android 13 and later always leave the screen out of
+  /// the recent apps, and the other platforms have nothing to change.
+  void setPrivateScreen(bool on);
 }
 
 class SystemDevice implements Device {
   /// [auth] and [canLock] are for tests; the app uses the defaults.
-  SystemDevice({LocalAuthentication? auth, bool? canLock})
+  SystemDevice({LocalAuthentication? auth, bool? canLock, bool? android})
     : _auth = auth ?? LocalAuthentication(),
-      _lockOverride = canLock;
+      _lockOverride = canLock,
+      _android = android ?? Platform.isAndroid;
 
   final LocalAuthentication _auth;
   final bool? _lockOverride;
+  final bool _android;
+
+  static const _privacy = MethodChannel('io.github.rajasjoshi.worthly/privacy');
 
   @override
   Future<PickedFile?> pickFile(List<String> extensions) async {
@@ -109,5 +120,15 @@ class SystemDevice implements Device {
     } catch (_) {
       return UnlockResult.failed;
     }
+  }
+
+  @override
+  void setPrivateScreen(bool on) {
+    if (!_android) return;
+    // Nothing waits for this, and a failure only means the recent apps may
+    // show the screen, as they did before.
+    unawaited(
+      _privacy.invokeMethod<void>('setPrivate', on).catchError((Object _) {}),
+    );
   }
 }
