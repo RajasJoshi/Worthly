@@ -644,6 +644,10 @@ class _EntryPageState extends State<EntryPage> {
     return name.isEmpty ? 'Type' : 'Type of $name';
   }
 
+  /// The item's change since the previous entry. For an asset that had a
+  /// value, its percentage too, on a second line. A debt gets none: paying
+  /// a loan down is good news, but a smaller share of a loan reads as a
+  /// loss.
   Widget _itemChange(_Row r) {
     final p = _previousOf(r);
     final v = r.amount;
@@ -657,9 +661,24 @@ class _EntryPageState extends State<EntryPage> {
         : diff > 0
         ? c.gain
         : c.loss;
-    return Text(
+    final amount = Text(
       formatMoney(diff, r.currency, signed: true, indian: state.indian),
       style: TextStyle(color: color),
+    );
+    final percent = r.owed || p.owed || diff == 0
+        ? null
+        : growthPercent(diff, p.value);
+    if (percent == null) return amount;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        amount,
+        Text(
+          formatPercent(percent),
+          style: TextStyle(color: color, fontSize: 12),
+        ),
+      ],
     );
   }
 

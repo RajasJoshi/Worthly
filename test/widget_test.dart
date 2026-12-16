@@ -136,6 +136,9 @@ void main() {
     expect(find.text('−\$80 (−3.8%)'), findsOneWidget);
     expect(find.text('−\$100 (−4.8%)'), findsOneWidget);
     expect(find.text(r'+$20 (+1.0%)'), findsOneWidget);
+    // Cash went from 1000 to 1100.
+    expect(find.text(r'+$100'), findsOneWidget);
+    expect(find.text('+10.0%'), findsOneWidget);
   });
 
   testWidgets('no percentage for a change that rounds to nothing', (
@@ -175,14 +178,26 @@ void main() {
           ], id: 'a'),
           entry(DateTime(2026, 11, 1), const [
             Item(name: 'Cash', currency: 'USD', value: 800),
-            Item(name: 'Loan', currency: 'USD', value: 1000, owed: true),
+            Item(name: 'Loan', currency: 'USD', value: 900, owed: true),
           ], id: 'b'),
         ],
       ),
     );
-    // From −500 to −200.
-    expect(find.text(r'+$300'), findsWidgets);
+    // From −500 to −100.
+    expect(find.text(r'+$400'), findsWidgets);
     expect(find.textContaining('%)'), findsNothing);
+
+    await tester.tap(find.text('Edit').first);
+    await tester.pumpAndSettle();
+    // The total, all of it from balances.
+    expect(find.text(r'+$400'), findsNWidgets(2));
+    expect(find.textContaining('%)'), findsNothing);
+    // Cash, an asset, grew by 60%. The loan shrank by $100, with no
+    // percentage.
+    expect(find.text(r'+$300'), findsOneWidget);
+    expect(find.text('+60.0%'), findsOneWidget);
+    expect(find.text(r'+$100'), findsOneWidget);
+    expect(find.textContaining('%'), findsOneWidget);
   });
 
   testWidgets('deleting an entry asks first', (tester) async {

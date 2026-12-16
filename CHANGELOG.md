@@ -15,6 +15,9 @@ uses [Semantic Versioning](https://semver.org/).
   or below, or while amounts are hidden.
 - The net worth chart says how much net worth changed over the range it
   shows (6 months, 1 year or All), in amount and percentage.
+- On a computer, the entry screen shows each asset's change since the
+  previous entry as a percentage under the amount. Debts show the amount
+  only.
 
 ## 1.1.0
 
