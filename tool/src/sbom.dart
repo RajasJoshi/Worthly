@@ -11,18 +11,27 @@
 /// - every Dart package the app uses at run time (dev dependencies such as
 ///   test libraries are left out, since they are not in the app), with the
 ///   SHA-256 of the archive from `pubspec.lock` and the licence found in the
-///   package's licence file;
+///   package's licence file. The list is the same on every platform, so it
+///   also has plugin packages that only another platform uses;
 /// - when given the output of Gradle's `dependencies` task, the Android
-///   libraries (Maven artifacts) that Flutter plugins pull in.
+///   libraries (Maven artifacts) that Flutter plugins pull in;
+/// - for one platform's release (see `bundle.dart`): which Flutter plugins
+///   build native code there, the pods and Swift packages of the macOS
+///   build, and each release file with the executables, libraries and other
+///   files with code inside it, their SHA-256 and what each is built from.
 ///
-/// What is not listed: libraries built into the Flutter engine, and native
-/// libraries of plugins on Windows, Linux and macOS. The CycloneDX file says
-/// so in its `compositions`.
+/// What is not listed: libraries built into the Flutter engine, and system
+/// libraries the app loads from the device or computer. The CycloneDX file
+/// says so in its `compositions` and properties.
 library;
 
 import 'dart:convert';
 
 import 'package:cryptography/dart.dart' show DartSha256;
+
+import 'bundle.dart';
+
+export 'bundle.dart';
 
 /// One Dart package, from `dart pub deps --json` and `pubspec.lock`.
 class DartPackage {
@@ -323,6 +332,10 @@ class SbomInput {
     this.commit,
     this.gradle,
     this.rootLicense,
+    this.platform,
+    this.releaseFiles = const [],
+    this.nativePlugins = const {},
+    this.nativePackages = const [],
   });
 
   final DartGraph dart;
@@ -338,6 +351,19 @@ class SbomInput {
   final GradleGraph? gradle;
   final String? rootLicense;
 
+  /// The platform this SBOM is for (one of [releasePlatforms]), or null for
+  /// one that covers the Dart packages of every platform.
+  final String? platform;
+
+  /// The files attached to the release for [platform].
+  final List<ReleaseFile> releaseFiles;
+
+  /// Flutter plugins that build native code on [platform].
+  final Set<String> nativePlugins;
+
+  /// Pods and Swift packages of the macOS build.
+  final List<NativePackage> nativePackages;
+
   /// A UUID that only changes when the inputs do, so building the SBOM
   /// twice for the same commit gives the same file.
   String get serial {
@@ -350,6 +376,13 @@ class SbomInput {
               timestamp.toIso8601String(),
               for (final p in dart.packages.values) '${p.name}@${p.version}',
               for (final a in gradle?.artifacts ?? <MavenArtifact>{}) '$a',
+              ?platform,
+              for (final p in nativePlugins.toList()..sort()) 'native:$p',
+              for (final n in nativePackages) n.purl,
+              for (final f in releaseFiles) ...[
+                '${f.name} ${f.sha256}',
+                for (final b in f.contents) '${b.path} ${b.sha256}',
+              ],
             ].join('\n'),
           ),
         )
@@ -402,7 +435,11 @@ Map<String, Set<String>> _dependencyMap(SbomInput input) {
       if (dart.packages[d] case final p?) _dartRefOf(p),
     _flutterRef,
     _dartRef,
+    for (final n in input.nativePackages) n.purl,
   };
+  for (final n in input.nativePackages) {
+    deps[n.purl] = {};
+  }
   deps[_flutterRef] = {_dartRef};
   deps[_dartRef] = {};
   for (final p in dart.packages.values) {
@@ -439,6 +476,77 @@ Map<String, Set<String>> _dependencyMap(SbomInput input) {
   }
   return deps;
 }
+
+/// The bom-ref of what a bundled file is built from, or null if unknown.
+String? _ownerRef(SbomInput input, BundledFile file) => switch (file.owner) {
+  null => null,
+  appOwner => _rootRef(input),
+  flutterOwner => _flutterRef,
+  final plugin => switch (input.dart.packages[plugin]) {
+    final p? => _dartRefOf(p),
+    null => null,
+  },
+};
+
+String _releaseRef(ReleaseFile f) => 'release:${f.name}';
+
+String _bundledRef(ReleaseFile f, BundledFile b) => 'file:${f.name}/${b.path}';
+
+String _platformName(String platform) => switch (platform) {
+  'android' => 'Android',
+  'linux' => 'Linux',
+  'windows' => 'Windows',
+  'macos' => 'macOS',
+  _ => platform,
+};
+
+/// One sentence on what the SBOM lists.
+String _scope(SbomInput input) {
+  final files = input.releaseFiles.map((f) => f.name).join(' and ');
+  final parts = [
+    'Dart packages used at run time on any platform',
+    'the Flutter and Dart SDKs',
+    if (input.gradle != null) 'Android libraries from Gradle',
+    if (input.nativePackages.isNotEmpty) 'pods and Swift packages',
+    if (input.releaseFiles.isNotEmpty)
+      'the files with code in $files, with their SHA-256',
+  ];
+  final listed = switch (parts) {
+    [final only] => only,
+    [final a, final b] => '$a and $b',
+    _ => '${parts.sublist(0, parts.length - 1).join(', ')}, and ${parts.last}',
+  };
+  final platform = input.platform;
+  final intro = platform == null
+      ? 'Lists'
+      : 'For the ${_platformName(platform)} release. Lists';
+  final android =
+      (platform == null || platform == 'android') && input.gradle == null
+      ? ' Android libraries are not listed.'
+      : '';
+  return '$intro $listed.$android';
+}
+
+/// One sentence on what the SBOM leaves out.
+String _notListed(SbomInput input) => switch (input.platform) {
+  null =>
+    'Libraries built into the Flutter engine, and native libraries of '
+        'plugins on Windows, Linux and macOS.',
+  'android' =>
+    'Libraries built into the Flutter engine, and Android system '
+        'libraries.',
+  'linux' =>
+    'Libraries built into the Flutter engine, and the system libraries '
+        'the app loads from the computer, such as GTK and GLib.',
+  'windows' =>
+    'Libraries built into the Flutter engine, and the Windows system '
+        'libraries and Microsoft Visual C++ runtime the app loads from the '
+        'computer.',
+  'macos' =>
+    'Libraries built into the Flutter engine, and macOS system '
+        'frameworks.',
+  final other => 'Libraries built into the Flutter engine ($other).',
+};
 
 /// The SBOM in CycloneDX 1.6 JSON.
 Map<String, Object?> toCycloneDx(SbomInput input) {
@@ -512,6 +620,11 @@ Map<String, Object?> toCycloneDx(SbomInput input) {
           ] else if (p.isSdk)
             {'type': 'vcs', 'url': 'https://github.com/flutter/flutter'},
         ],
+        if (input.platform case final platform?
+            when input.nativePlugins.contains(p.name))
+          'properties': [
+            {'name': 'worthly:native-code', 'value': platform},
+          ],
       },
     for (final a in artifacts)
       {
@@ -523,6 +636,64 @@ Map<String, Object?> toCycloneDx(SbomInput input) {
         'purl': a.purl,
         'properties': [
           {'name': 'worthly:platform', 'value': 'android'},
+        ],
+      },
+    for (final n in input.nativePackages)
+      {
+        'type': 'library',
+        'bom-ref': n.purl,
+        'name': n.name,
+        'version': n.version,
+        'purl': n.purl,
+        if (n.source case final s?)
+          'externalReferences': [
+            {'type': 'vcs', 'url': s},
+          ],
+        'properties': [
+          if (input.platform case final platform?)
+            {'name': 'worthly:platform', 'value': platform},
+          {'name': 'worthly:package-manager', 'value': n.manager},
+          if (n.checksum case final c?)
+            {'name': 'cocoapods:spec-checksum', 'value': c},
+        ],
+      },
+    for (final f in input.releaseFiles)
+      {
+        'type': 'file',
+        'bom-ref': _releaseRef(f),
+        'name': f.name,
+        'description': 'A file attached to the GitHub release',
+        'hashes': [
+          {'alg': 'SHA-256', 'content': f.sha256},
+        ],
+        'properties': [
+          if (input.platform case final platform?)
+            {'name': 'worthly:platform', 'value': platform},
+          {'name': 'worthly:size', 'value': '${f.size}'},
+        ],
+        'components': [
+          for (final b in f.contents)
+            {
+              'type': 'file',
+              'bom-ref': _bundledRef(f, b),
+              'name': b.path,
+              'hashes': [
+                {'alg': 'SHA-256', 'content': b.sha256},
+              ],
+              'properties': [
+                {'name': 'worthly:file-kind', 'value': b.kind},
+                {'name': 'worthly:size', 'value': '${b.size}'},
+                {
+                  'name': 'worthly:built-from',
+                  'value': _ownerRef(input, b) ?? 'unknown',
+                },
+                if (b.ownerGuessed)
+                  {
+                    'name': 'worthly:built-from-match',
+                    'value': 'the plugin name is part of the file name',
+                  },
+              ],
+            },
         ],
       },
   ];
@@ -571,20 +742,10 @@ Map<String, Object?> toCycloneDx(SbomInput input) {
           ],
       },
       'properties': [
-        {
-          'name': 'worthly:sbom:scope',
-          'value': input.gradle == null
-              ? 'Dart packages used at run time, and the Flutter and Dart '
-                    'SDKs. Android libraries are not listed.'
-              : 'Dart packages used at run time, the Flutter and Dart SDKs, '
-                    'and Android libraries from Gradle.',
-        },
-        {
-          'name': 'worthly:sbom:not-listed',
-          'value':
-              'Libraries built into the Flutter engine, and native '
-              'libraries of plugins on Windows, Linux and macOS.',
-        },
+        if (input.platform case final platform?)
+          {'name': 'worthly:platform', 'value': platform},
+        {'name': 'worthly:sbom:scope', 'value': _scope(input)},
+        {'name': 'worthly:sbom:not-listed', 'value': _notListed(input)},
       ],
     },
     'components': components,
@@ -661,6 +822,26 @@ Map<String, Object?> toSpdx(SbomInput input) {
     ..sort((a, b) => a.name.compareTo(b.name));
   final artifacts = (input.gradle?.artifacts.toList() ?? <MavenArtifact>[])
     ..sort((a, b) => a.purl.compareTo(b.purl));
+  final version = input.ref ?? dart.root.version;
+  String? pluginComment(DartPackage p) {
+    final notes = [
+      if (p.isSdk) 'Part of the Flutter SDK.',
+      if (input.platform case final platform?
+          when input.nativePlugins.contains(p.name))
+        'Builds native code for ${_platformName(platform)}.',
+    ];
+    return notes.isEmpty ? null : notes.join(' ');
+  }
+
+  String fileComment(ReleaseFile f, BundledFile b) {
+    final owner = _ownerRef(input, b) == null
+        ? ' What it is built from is not known.'
+        : b.ownerGuessed
+        ? ' Matched to the plugin whose name is part of the file name.'
+        : '';
+    return '${b.kind}, ${b.size} bytes, in ${f.name}.$owner';
+  }
+
   final packages = [
     package(
       ref: rootRef,
@@ -707,7 +888,7 @@ Map<String, Object?> toSpdx(SbomInput input) {
         license: p.license,
         purl: p.isSdk ? null : 'pkg:pub/${p.name}@${p.version}',
         sha: p.sha256,
-        comment: p.isSdk ? 'Part of the Flutter SDK' : null,
+        comment: pluginComment(p),
       ),
     for (final a in artifacts)
       package(
@@ -719,15 +900,71 @@ Map<String, Object?> toSpdx(SbomInput input) {
         purl: a.purl,
         comment: 'Android library',
       ),
+    for (final n in input.nativePackages)
+      package(
+        ref: n.purl,
+        name: n.name,
+        version: n.version,
+        download: n.source == null ? 'NOASSERTION' : 'git+${n.source}',
+        purpose: 'LIBRARY',
+        purl: n.purl,
+        comment: 'From ${n.manager}',
+      ),
+    for (final f in input.releaseFiles) ...[
+      {
+        ...package(
+          ref: _releaseRef(f),
+          name: f.name,
+          version: version,
+          download: input.ref == null
+              ? 'NOASSERTION'
+              : '${input.repositoryUrl}/releases/download/${input.ref}/${f.name}',
+          purpose: 'ARCHIVE',
+          sha: f.sha256,
+          comment: 'A file attached to the GitHub release.',
+        ),
+        'packageFileName': f.name,
+      },
+      for (final b in f.contents)
+        {
+          ...package(
+            ref: _bundledRef(f, b),
+            name: b.path,
+            version: version,
+            download: 'NOASSERTION',
+            purpose: 'FILE',
+            sha: b.sha256,
+            comment: fileComment(f, b),
+          ),
+          'packageFileName': b.path,
+        },
+    ],
   ];
 
   final deps = _dependencyMap(input);
+  Map<String, Object?> relationship(String from, String type, String to) => {
+    'spdxElementId': from,
+    'relationshipType': type,
+    'relatedSpdxElement': to,
+  };
   final relationships = <Map<String, Object?>>[
-    {
-      'spdxElementId': 'SPDXRef-DOCUMENT',
-      'relationshipType': 'DESCRIBES',
-      'relatedSpdxElement': idFor(rootRef),
-    },
+    relationship('SPDXRef-DOCUMENT', 'DESCRIBES', idFor(rootRef)),
+    for (final f in input.releaseFiles) ...[
+      relationship('SPDXRef-DOCUMENT', 'DESCRIBES', idFor(_releaseRef(f))),
+      for (final b in f.contents) ...[
+        relationship(
+          idFor(_releaseRef(f)),
+          'CONTAINS',
+          idFor(_bundledRef(f, b)),
+        ),
+        if (_ownerRef(input, b) case final owner?)
+          relationship(
+            idFor(_bundledRef(f, b)),
+            'GENERATED_FROM',
+            idFor(owner),
+          ),
+      ],
+    ],
     for (final MapEntry(:key, :value)
         in deps.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
       for (final to in value.toList()..sort())
@@ -738,23 +975,17 @@ Map<String, Object?> toSpdx(SbomInput input) {
         },
   ];
 
-  final version = input.ref ?? dart.root.version;
   return {
     'spdxVersion': 'SPDX-2.3',
     'dataLicense': 'CC0-1.0',
     'SPDXID': 'SPDXRef-DOCUMENT',
-    'name': '${dart.root.name}-$version',
+    'name': [dart.root.name, version, ?input.platform].join('-'),
     'documentNamespace':
         '${input.repositoryUrl}/spdx/${dart.root.name}-$version-${input.serial}',
     'creationInfo': {
       'created': _timestamp(input.timestamp),
       'creators': ['Tool: $_toolName-$_toolVersion'],
-      'comment':
-          'Lists the Dart packages used at run time, the Flutter and '
-          'Dart SDKs${input.gradle == null ? '' : ', and Android libraries '
-                    'from Gradle'}. Libraries built into the Flutter engine, and '
-          'native libraries of plugins on Windows, Linux and macOS, are not '
-          'listed.',
+      'comment': '${_scope(input)} Not listed: ${_notListed(input)}',
     },
     'packages': packages,
     'relationships': relationships,

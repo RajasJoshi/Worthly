@@ -196,14 +196,41 @@ jobs:
         with:
           name: dist-macos
           path: dist/*
+      # The pods and Swift packages the build resolved, for the macOS SBOM.
+      # Flutter writes Podfile.lock during the build; with no third-party
+      # pods it lists only Flutter and the plugins.
+      - name: Keep the macOS package lists
+        run: |
+          mkdir -p "$RUNNER_TEMP/macos-deps"
+          if [ -f macos/Podfile.lock ]; then
+            cp macos/Podfile.lock "$RUNNER_TEMP/macos-deps/"
+          fi
+          i=0
+          while IFS= read -r -d '' f; do
+            i=$((i + 1))
+            cp "$f" "$RUNNER_TEMP/macos-deps/Package-$i.resolved"
+          done < <(find macos -name Package.resolved -print0)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-deps
+          path: ${{ runner.temp }}/macos-deps/*
+          if-no-files-found: ignore
+          retention-days: 7
 
-  # Lists what the app is built from (an SBOM, in CycloneDX and SPDX) and
-  # stops the release if any of it has a known vulnerability. To release
-  # anyway, record why in osv-scanner.toml (see docs/RELEASING.md).
+  # Lists what each platform's release is built from (an SBOM, in CycloneDX
+  # and SPDX) and stops the release if any of it has a known vulnerability.
+  # Each platform is its own job, so one finding doesn't hide another. To
+  # release anyway, record why in osv-scanner.toml (see docs/RELEASING.md).
   sbom:
-    name: SBOM and vulnerability check
-    needs: [android]
+    name: SBOM and vulnerability check (${{ matrix.platform }})
+    needs: [android, linux, windows, macos]
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [android, linux, windows, macos]
+    env:
+      PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -214,38 +241,74 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get --enforce-lockfile
+      # The files the platform's build job made, exactly as they will be
+      # attached to the release. The SBOM lists the code inside them.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-${{ matrix.platform }}
+          path: ${{ runner.temp }}/release
+      - if: matrix.platform == 'android'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           name: gradle-deps
           path: ${{ runner.temp }}/gradle
+      - if: matrix.platform == 'macos'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: macos-deps
+          path: ${{ runner.temp }}/macos-deps
       - name: Write the SBOM
         run: |
+          set -o pipefail
           mkdir -p dist
-          gradle=()
-          if [ -s "$RUNNER_TEMP/gradle/gradle-deps.txt" ]; then
-            gradle=(--gradle "$RUNNER_TEMP/gradle/gradle-deps.txt")
-          else
-            echo "::warning::No list of Android libraries, so the SBOM leaves them out."
+          args=(--platform "$PLATFORM")
+          for f in "$RUNNER_TEMP"/release/*; do
+            args+=(--artifact "$f")
+          done
+          if [ "$PLATFORM" = android ]; then
+            if [ -s "$RUNNER_TEMP/gradle/gradle-deps.txt" ]; then
+              args+=(--gradle "$RUNNER_TEMP/gradle/gradle-deps.txt")
+            else
+              echo "::warning::No list of Android libraries, so the SBOM leaves them out."
+            fi
           fi
-          dart run tool/sbom.dart --ref "$GITHUB_REF_NAME" "${gradle[@]}" \
-            --cyclonedx "dist/worthly-${GITHUB_REF_NAME}-sbom.cdx.json" \
-            --spdx "dist/worthly-${GITHUB_REF_NAME}-sbom.spdx.json"
+          if [ -f "$RUNNER_TEMP/macos-deps/Podfile.lock" ]; then
+            args+=(--podfile-lock "$RUNNER_TEMP/macos-deps/Podfile.lock")
+          fi
+          for f in "$RUNNER_TEMP"/macos-deps/*.resolved; do
+            if [ -f "$f" ]; then args+=(--package-resolved "$f"); fi
+          done
+          dart run tool/sbom.dart --ref "$GITHUB_REF_NAME" "${args[@]}" \
+            --cyclonedx "dist/worthly-${GITHUB_REF_NAME}-${PLATFORM}-sbom.cdx.json" \
+            --spdx "dist/worthly-${GITHUB_REF_NAME}-${PLATFORM}-sbom.spdx.json" \
+            | tee "$RUNNER_TEMP/sbom.txt"
+          {
+            echo "### SBOM for $PLATFORM"
+            echo
+            echo '```'
+            grep -v '^::' "$RUNNER_TEMP/sbom.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Install osv-scanner
         run: |
           curl -sSfL -o "$RUNNER_TEMP/osv-scanner" \
             "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
           echo "${OSV_SCANNER_SHA256}  $RUNNER_TEMP/osv-scanner" | sha256sum --check
           chmod +x "$RUNNER_TEMP/osv-scanner"
+      # Checks every listed package that has a package URL in an ecosystem
+      # OSV covers (pub, Maven, Swift). The files inside the release have
+      # no package URL; osv-scanner prints a line for each and skips it.
       - name: Check for known vulnerabilities
         run: |
           config=()
           if [ -f osv-scanner.toml ]; then config=(--config osv-scanner.toml); fi
           "$RUNNER_TEMP/osv-scanner" scan source "${config[@]}" \
-            --lockfile "dist/worthly-${GITHUB_REF_NAME}-sbom.cdx.json"
+            --lockfile "dist/worthly-${GITHUB_REF_NAME}-${PLATFORM}-sbom.cdx.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dist-sbom
+          name: dist-sbom-${{ matrix.platform }}
           path: dist/*
 
   release:

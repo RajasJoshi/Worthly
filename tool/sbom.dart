@@ -5,12 +5,22 @@
 ///
 ///     flutter pub get
 ///     dart run tool/sbom.dart [--ref v1.0.2] [--gradle deps.txt]
+///         [--platform linux --artifact worthly-v1.0.2-linux-x64.tar.gz]
+///         [--podfile-lock Podfile.lock] [--package-resolved Package.resolved]
 ///         [--cyclonedx build/sbom/worthly.cdx.json]
 ///         [--spdx build/sbom/worthly.spdx.json]
 ///
 /// `--gradle` takes the output of
 /// `./gradlew :app:dependencies --configuration releaseRuntimeClasspath`
 /// (run in `android/` after a release build) to add the Android libraries.
+///
+/// `--platform` (android, linux, windows or macos) makes the SBOM for that
+/// platform's release: it marks the Flutter plugins that build native code
+/// there (from `.flutter-plugins-dependencies`) and, for each `--artifact`
+/// (the APK, AAB, zip or tar.gz attached to the release; may be repeated),
+/// lists the executables, libraries and other files with code inside it.
+/// `--podfile-lock` and `--package-resolved` (may be repeated) add the pods
+/// and Swift packages of the macOS build.
 ///
 /// The time in the files is `SOURCE_DATE_EPOCH` if set, otherwise the time
 /// of the current commit, so the same commit always gives the same files.
@@ -25,6 +35,10 @@ import 'src/sbom.dart';
 Future<void> main(List<String> args) async {
   String? ref;
   String? gradlePath;
+  String? platform;
+  final artifactPaths = <String>[];
+  String? podfileLockPath;
+  final packageResolvedPaths = <String>[];
   var cyclonedxPath = 'build/sbom/worthly.cdx.json';
   var spdxPath = 'build/sbom/worthly.spdx.json';
   for (var i = 0; i < args.length; i++) {
@@ -34,6 +48,20 @@ Future<void> main(List<String> args) async {
         ref = value;
       case '--gradle' when value != null:
         gradlePath = value;
+      case '--platform' when value != null:
+        if (!releasePlatforms.contains(value)) {
+          stderr.writeln(
+            '--platform must be one of ${releasePlatforms.join(', ')}.',
+          );
+          exit(2);
+        }
+        platform = value;
+      case '--artifact' when value != null:
+        artifactPaths.add(value);
+      case '--podfile-lock' when value != null:
+        podfileLockPath = value;
+      case '--package-resolved' when value != null:
+        packageResolvedPaths.add(value);
       case '--cyclonedx' when value != null:
         cyclonedxPath = value;
       case '--spdx' when value != null:
@@ -43,6 +71,13 @@ Future<void> main(List<String> args) async {
         exit(2);
     }
     i++;
+  }
+  if (platform == null &&
+      (artifactPaths.isNotEmpty ||
+          podfileLockPath != null ||
+          packageResolvedPaths.isNotEmpty)) {
+    stderr.writeln('--artifact and the macOS options need --platform.');
+    exit(2);
   }
 
   final sdk = SdkInfo.fromFlutterVersionJson(
@@ -66,6 +101,34 @@ Future<void> main(List<String> args) async {
     }
   }
 
+  final nativePlugins = platform == null
+      ? <String>{}
+      : parseNativePlugins(
+          File('.flutter-plugins-dependencies').readAsStringSync(),
+          platform,
+        );
+  final releaseFiles = [
+    for (final path in artifactPaths)
+      readReleaseFile(
+        path.split(RegExp(r'[/\\]')).last,
+        File(path).readAsBytesSync(),
+        platform: platform!,
+        nativePlugins: nativePlugins,
+      ),
+  ];
+  final nativeByPurl = <String, NativePackage>{
+    if (podfileLockPath != null)
+      for (final n in parsePodfileLock(
+        File(podfileLockPath).readAsStringSync(),
+      ))
+        n.purl: n,
+    for (final path in packageResolvedPaths)
+      for (final n in parsePackageResolved(File(path).readAsStringSync()))
+        n.purl: n,
+  };
+  final nativePackages = nativeByPurl.values.toList()
+    ..sort((a, b) => a.purl.compareTo(b.purl));
+
   final commit =
       Platform.environment['GITHUB_SHA'] ??
       (await _run('git', ['rev-parse', 'HEAD'], optional: true)).trim();
@@ -82,6 +145,10 @@ Future<void> main(List<String> args) async {
         : 'https://github.com/RajasJoshi/worthly',
     timestamp: await _timestamp(),
     rootLicense: detectLicense(File('LICENSE').readAsStringSync()),
+    platform: platform,
+    releaseFiles: releaseFiles,
+    nativePlugins: nativePlugins,
+    nativePackages: nativePackages,
   );
 
   for (final (path, json) in [
@@ -99,10 +166,36 @@ Future<void> main(List<String> args) async {
   ];
   stdout.writeln(
     '${dart.packages.length} Dart packages'
-    '${gradle == null ? '' : ', ${gradle.artifacts.length} Android libraries'}.',
+    '${gradle == null ? '' : ', ${gradle.artifacts.length} Android libraries'}'
+    '${nativePackages.isEmpty ? '' : ', ${nativePackages.length} pods and Swift packages'}.',
   );
   if (unknown.isNotEmpty) {
     stdout.writeln('Licence not worked out for: ${unknown.join(', ')}');
+  }
+  if (platform != null) {
+    final plugins = nativePlugins.toList()..sort();
+    stdout.writeln(
+      'Plugins with native code on $platform: '
+      '${plugins.isEmpty ? 'none' : plugins.join(', ')}.',
+    );
+  }
+  final github = Platform.environment['GITHUB_ACTIONS'] == 'true';
+  for (final f in releaseFiles) {
+    stdout.writeln('${f.name}: ${f.contents.length} files with code.');
+    for (final b in f.contents) {
+      final from = b.owner == null
+          ? 'not known'
+          : b.ownerGuessed
+          ? '${b.owner} (from the file name)'
+          : b.owner;
+      stdout.writeln('  ${b.path} (${b.kind}, ${b.size} bytes): $from');
+      if (b.owner == null && github) {
+        stdout.writeln(
+          '::warning::${f.name} has ${b.path}, and the SBOM does not know '
+          'what it is built from. See docs/RELEASING.md.',
+        );
+      }
+    }
   }
 }
 
