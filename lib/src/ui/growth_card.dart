@@ -42,19 +42,9 @@ class _GrowthByTypeSectionState extends State<GrowthByTypeSection> {
       children: [
         SectionTitle(
           'Growth by type',
-          trailing: SegmentedButton<ChartRange>(
-            showSelectedIcon: false,
-            style: const ButtonStyle(visualDensity: VisualDensity.compact),
-            segments: const [
-              ButtonSegment(
-                value: ChartRange.sixMonths,
-                label: Text('6 months'),
-              ),
-              ButtonSegment(value: ChartRange.oneYear, label: Text('1 year')),
-              ButtonSegment(value: ChartRange.all, label: Text('All')),
-            ],
-            selected: {_range},
-            onSelectionChanged: (s) => setState(() => _range = s.first),
+          trailing: RangePicker(
+            value: _range,
+            onChanged: (r) => setState(() => _range = r),
           ),
         ),
         Card(
@@ -232,7 +222,10 @@ class _GrowthRow extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      Text(fmt.total(row.end), textAlign: TextAlign.right),
+                      AmountText(
+                        fmt.total(row.end),
+                        textAlign: TextAlign.right,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 2),

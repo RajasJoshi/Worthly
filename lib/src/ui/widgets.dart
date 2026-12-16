@@ -1,6 +1,9 @@
 // Copyright 2026 The Worthly authors.
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:async';
+
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
@@ -50,6 +53,43 @@ class Fmt {
       state.hidden ? mask : formatMoney(v, currency, indian: state.indian);
 }
 
+/// [text] as screen readers should say it: "hidden" for each hidden
+/// amount, instead of six dots. Null when nothing in it is hidden.
+String? spokenAmounts(String text) =>
+    text.contains(mask) ? text.replaceAll(mask, 'hidden') : null;
+
+/// Text that may hold amounts. While amounts are hidden, screen readers say
+/// "hidden" for each one.
+class AmountText extends StatelessWidget {
+  const AmountText(this.text, {super.key, this.style, this.textAlign});
+  final String text;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: style,
+    textAlign: textAlign,
+    semanticsLabel: spokenAmounts(text),
+  );
+}
+
+/// Reads [message] out on screen readers that take announcements. Android
+/// reads changes to a live region instead, so the text that shows the
+/// message should be one too.
+void announce(BuildContext context, String message) {
+  if (Theme.of(context).platform == TargetPlatform.android) return;
+  if (!MediaQuery.supportsAnnounceOf(context)) return;
+  unawaited(
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      message,
+      Directionality.of(context),
+    ),
+  );
+}
+
 /// A signed change, green for up and red for down.
 ///
 /// With [base], the net worth the change started from, the change is also
@@ -83,7 +123,7 @@ class ChangeText extends StatelessWidget {
     final percent = state.hidden || b == null || value.round() == 0
         ? null
         : growthPercent(value, b);
-    return Text(
+    return AmountText(
       percent == null ? amount : '$amount (${formatPercent(percent)})',
       style: (style ?? const TextStyle()).copyWith(
         color: color,
@@ -259,7 +299,7 @@ class StatCard extends StatelessWidget {
             ),
             if (note != null) ...[
               const SizedBox(height: 4),
-              Text(note!, style: TextStyle(color: c.muted, fontSize: 12)),
+              AmountText(note!, style: TextStyle(color: c.muted, fontSize: 12)),
             ],
           ],
         ),
@@ -283,7 +323,7 @@ class SectionTitle extends StatelessWidget {
         spacing: 12,
         runSpacing: 8,
         children: [
-          Text(
+          AmountText(
             text,
             style: Theme.of(context).textTheme.titleMedium
                 ?.copyWith(fontWeight: FontWeight.w600),
@@ -345,6 +385,9 @@ class ViewCurrencyButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    final compact =
+        textFactor(context) > 1.3 &&
+        MediaQuery.sizeOf(context).width < 600 * textFactor(context);
     return Tooltip(
       message: 'Changes this view only. Your home currency stays in Settings.',
       child: PopupMenuButton<String>(
@@ -359,7 +402,12 @@ class ViewCurrencyButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Show in ${state.view}'),
+              // With large text on a narrow screen only the code shows,
+              // so the page title keeps its room.
+              Text(
+                compact ? state.view : 'Show in ${state.view}',
+                semanticsLabel: 'Show in ${state.view}',
+              ),
               const Icon(Icons.arrow_drop_down),
             ],
           ),
@@ -369,7 +417,116 @@ class ViewCurrencyButton extends StatelessWidget {
   }
 }
 
+/// A list row with a name on the left and an amount on the right. Not a
+/// ListTile, whose right side has a fixed height that two lines of large
+/// text don't fit in. With large text on a narrow screen the amount goes
+/// under the name, so neither is squeezed.
+class AmountRow extends StatelessWidget {
+  const AmountRow({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.amount,
+    this.note,
+  });
+  final Widget title;
+  final Widget subtitle;
+  final Widget amount;
+  final Widget? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final grow = textFactor(context);
+    final stacked = grow > 1.3 && MediaQuery.sizeOf(context).width < 600 * grow;
+    final left = DefaultTextStyle.merge(
+      style: const TextStyle(fontSize: 16),
+      child: title,
+    );
+    if (stacked) {
+      return MergeSemantics(
+        child: _padded(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [left, subtitle, amount, ?note],
+          ),
+        ),
+      );
+    }
+    return MergeSemantics(
+      child: _padded(
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [left, subtitle],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [amount, ?note],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static Widget _padded(Widget child) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    child: child,
+  );
+}
+
+/// 6 months, 1 year or all entries. Buttons side by side, or a menu when
+/// large text on a narrow screen leaves them too little room.
+class RangePicker extends StatelessWidget {
+  const RangePicker({super.key, required this.value, required this.onChanged});
+  final ChartRange value;
+  final ValueChanged<ChartRange> onChanged;
+
+  static String label(ChartRange r) => switch (r) {
+    ChartRange.sixMonths => '6 months',
+    ChartRange.oneYear => '1 year',
+    ChartRange.all => 'All',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final grow = textFactor(context);
+    if (grow > 1.3 && MediaQuery.sizeOf(context).width < 600 * grow) {
+      return Semantics(
+        label: 'Chart range',
+        child: DropdownButton<ChartRange>(
+          value: value,
+          items: [
+            for (final r in ChartRange.values)
+              DropdownMenuItem(value: r, child: Text(label(r))),
+          ],
+          onChanged: (r) => r == null ? null : onChanged(r),
+        ),
+      );
+    }
+    return SegmentedButton<ChartRange>(
+      showSelectedIcon: false,
+      style: const ButtonStyle(visualDensity: VisualDensity.compact),
+      segments: [
+        for (final r in ChartRange.values)
+          ButtonSegment(value: r, label: Text(label(r))),
+      ],
+      selected: {value},
+      onSelectionChanged: (s) => onChanged(s.first),
+    );
+  }
+}
+
 bool isWide(BuildContext context) => MediaQuery.sizeOf(context).width >= 900;
+
+/// How much larger than normal the user's text size makes body text: 1 at
+/// the default size, 2 at 200%.
+double textFactor(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(14) / 14;
 
 void showSnack(BuildContext context, String text, {SnackBarAction? action}) {
   ScaffoldMessenger.of(context)

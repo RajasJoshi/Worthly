@@ -37,20 +37,55 @@ class _ImportPageState extends State<ImportPage> {
   }
 
   List<DropdownMenuItem<int>> _columns({String? none}) => [
-    if (none != null) DropdownMenuItem(value: -1, child: Text(none)),
+    if (none != null)
+      DropdownMenuItem(
+        value: -1,
+        child: Text(none, overflow: TextOverflow.ellipsis),
+      ),
     for (var i = 0; i < widget.table.headers.length; i++)
-      DropdownMenuItem(value: i, child: Text(widget.table.headers[i])),
+      DropdownMenuItem(
+        value: i,
+        child: Text(widget.table.headers[i], overflow: TextOverflow.ellipsis),
+      ),
   ];
+
+  /// With large text or a narrow window, labels go above their fields and
+  /// a field's second part goes under its first.
+  bool get _narrow =>
+      MediaQuery.sizeOf(context).width < 560 * textFactor(context);
 
   Widget _field(String label, Widget child) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
-    child: Row(
-      children: [
-        SizedBox(width: 130, child: Text(label)),
-        Expanded(child: child),
-      ],
-    ),
+    child: _narrow
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [Text(label), const SizedBox(height: 4), child],
+          )
+        : Row(
+            children: [
+              SizedBox(width: 130 * textFactor(context), child: Text(label)),
+              Expanded(child: child),
+            ],
+          ),
   );
+
+  /// A dropdown and, when it's set to one value for all rows, that value.
+  Widget _pair(Widget first, Widget? second) {
+    if (second == null) return first;
+    if (_narrow) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [first, const SizedBox(height: 8), second],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: first),
+        const SizedBox(width: 8),
+        second,
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,6 +105,7 @@ class _ImportPageState extends State<ImportPage> {
           _field(
             'Item name',
             DropdownButtonFormField<int>(
+              isExpanded: true,
               initialValue: m.name,
               items: _columns(none: 'Choose a column'),
               onChanged: (v) => setState(() => m = m.copyWith(name: v)),
@@ -78,6 +114,7 @@ class _ImportPageState extends State<ImportPage> {
           _field(
             'Value',
             DropdownButtonFormField<int>(
+              isExpanded: true,
               initialValue: m.value,
               items: _columns(none: 'Choose a column'),
               onChanged: (v) => setState(() => m = m.copyWith(value: v)),
@@ -85,65 +122,57 @@ class _ImportPageState extends State<ImportPage> {
           ),
           _field(
             'Currency',
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<int>(
-                    initialValue: m.currency,
-                    items: _columns(none: 'Same for all rows'),
-                    onChanged: (v) =>
-                        setState(() => m = m.copyWith(currency: v)),
-                  ),
-                ),
-                if (m.currency < 0) ...[
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    width: 110,
-                    child: CurrencyField(
-                      value: m.fixedCurrency ?? state.home,
-                      dense: true,
-                      onChanged: (v) =>
-                          setState(() => m = m.copyWith(fixedCurrency: v)),
-                    ),
-                  ),
-                ],
-              ],
+            _pair(
+              DropdownButtonFormField<int>(
+                isExpanded: true,
+                initialValue: m.currency,
+                items: _columns(none: 'Same for all rows'),
+                onChanged: (v) => setState(() => m = m.copyWith(currency: v)),
+              ),
+              m.currency < 0
+                  ? SizedBox(
+                      width: 110 * textFactor(context),
+                      child: CurrencyField(
+                        value: m.fixedCurrency ?? state.home,
+                        dense: true,
+                        onChanged: (v) =>
+                            setState(() => m = m.copyWith(fixedCurrency: v)),
+                      ),
+                    )
+                  : null,
             ),
           ),
           _field(
             'Date',
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<int>(
-                    initialValue: m.date,
-                    items: _columns(none: 'One date for all'),
-                    onChanged: (v) => setState(() => m = m.copyWith(date: v)),
-                  ),
-                ),
-                if (m.date < 0) ...[
-                  const SizedBox(width: 8),
-                  OutlinedButton(
-                    onPressed: () async {
-                      final d = await showDatePicker(
-                        context: context,
-                        initialDate: m.fixedDate ?? state.today,
-                        firstDate: DateTime(1970),
-                        lastDate: state.today,
-                      );
-                      if (d != null) {
-                        setState(() => m = m.copyWith(fixedDate: d));
-                      }
-                    },
-                    child: Text(formatDate(m.fixedDate ?? state.today)),
-                  ),
-                ],
-              ],
+            _pair(
+              DropdownButtonFormField<int>(
+                isExpanded: true,
+                initialValue: m.date,
+                items: _columns(none: 'One date for all'),
+                onChanged: (v) => setState(() => m = m.copyWith(date: v)),
+              ),
+              m.date < 0
+                  ? OutlinedButton(
+                      onPressed: () async {
+                        final d = await showDatePicker(
+                          context: context,
+                          initialDate: m.fixedDate ?? state.today,
+                          firstDate: DateTime(1970),
+                          lastDate: state.today,
+                        );
+                        if (d != null) {
+                          setState(() => m = m.copyWith(fixedDate: d));
+                        }
+                      },
+                      child: Text(formatDate(m.fixedDate ?? state.today)),
+                    )
+                  : null,
             ),
           ),
           _field(
             'I owe this',
             DropdownButtonFormField<int>(
+              isExpanded: true,
               initialValue: m.owed,
               items: _columns(none: 'Not in file'),
               onChanged: (v) => setState(() => m = m.copyWith(owed: v)),
@@ -152,6 +181,7 @@ class _ImportPageState extends State<ImportPage> {
           _field(
             'Type',
             DropdownButtonFormField<int>(
+              isExpanded: true,
               initialValue: m.type,
               items: _columns(none: 'Not in file'),
               onChanged: (v) => setState(() => m = m.copyWith(type: v)),
@@ -160,6 +190,7 @@ class _ImportPageState extends State<ImportPage> {
           _field(
             'Account type',
             DropdownButtonFormField<int>(
+              isExpanded: true,
               initialValue: m.kind,
               items: _columns(none: 'Not in file'),
               onChanged: (v) => setState(() => m = m.copyWith(kind: v)),
@@ -201,14 +232,15 @@ class _ImportPageState extends State<ImportPage> {
             ),
           ),
           const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
                 child: const Text('Cancel'),
               ),
-              const SizedBox(width: 8),
               FilledButton(
                 onPressed: n == 0 || busy
                     ? null

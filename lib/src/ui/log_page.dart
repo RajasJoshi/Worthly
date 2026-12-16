@@ -50,7 +50,9 @@ class _LogPageState extends State<LogPage> {
     final cards = <Widget>[
       StatCard(
         label: 'Net worth',
-        value: Text(totals == null ? 'No rates yet' : fmt.total(totals.net)),
+        value: AmountText(
+          totals == null ? 'No rates yet' : fmt.total(totals.net),
+        ),
         note: totals == null
             ? null
             : 'Owned ${fmt.total(totals.owned)} · owed ${fmt.total(totals.owed)}',
@@ -131,32 +133,14 @@ class _LogPageState extends State<LogPage> {
               },
             ),
           if (wide)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final card in cards) ...[
-                  Expanded(child: card),
-                  if (card != cards.last) const SizedBox(width: 12),
-                ],
-              ],
-            )
+            _StatCards(cards: cards)
           else
             _PhoneSummary(totals: totals, split: split, before: before),
           SectionTitle(
             'Net worth over time',
-            trailing: SegmentedButton<ChartRange>(
-              showSelectedIcon: false,
-              style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              segments: const [
-                ButtonSegment(
-                  value: ChartRange.sixMonths,
-                  label: Text('6 months'),
-                ),
-                ButtonSegment(value: ChartRange.oneYear, label: Text('1 year')),
-                ButtonSegment(value: ChartRange.all, label: Text('All')),
-              ],
-              selected: {_range},
-              onSelectionChanged: (s) => setState(() => _range = s.first),
+            trailing: RangePicker(
+              value: _range,
+              onChanged: (r) => setState(() => _range = r),
             ),
           ),
           Card(
@@ -225,12 +209,17 @@ class _PhoneSummary extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Net worth', style: TextStyle(color: c.muted)),
-        Text(
-          t == null ? 'No rates yet' : fmt.total(t.net),
-          style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700),
+        // Shrinks rather than breaking the number over two lines.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: AmountText(
+            t == null ? 'No rates yet' : fmt.total(t.net),
+            style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700),
+          ),
         ),
         if (t != null)
-          Text(
+          AmountText(
             'Owned ${fmt.total(t.owned)} · owed ${fmt.total(t.owed)}',
             style: TextStyle(color: c.muted),
           ),
@@ -253,33 +242,38 @@ class _PhoneSummary extends StatelessWidget {
           Card(
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'From your balances',
-                          style: TextStyle(color: c.muted, fontSize: 12),
-                        ),
-                        ChangeText(s.balances, base: before),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'From exchange rates',
-                          style: TextStyle(color: c.muted, fontSize: 12),
-                        ),
-                        ChangeText(s.rates, base: before),
-                      ],
-                    ),
-                  ),
-                ],
+              child: Builder(
+                builder: (context) {
+                  final parts = [
+                    for (final (label, value) in [
+                      ('From your balances', s.balances),
+                      ('From exchange rates', s.rates),
+                    ])
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            label,
+                            style: TextStyle(color: c.muted, fontSize: 12),
+                          ),
+                          ChangeText(value, base: before),
+                        ],
+                      ),
+                  ];
+                  // One above the other with large text, so each change
+                  // has the whole width.
+                  if (textFactor(context) > 1.3) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 8,
+                      children: parts,
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [for (final p in parts) Expanded(child: p)],
+                  );
+                },
               ),
             ),
           ),
@@ -330,18 +324,23 @@ class _Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: c.soft,
-        borderRadius: BorderRadius.circular(10),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-          child: Row(
-            children: [
-              Expanded(child: Text(text)),
-              TextButton(onPressed: onPressed, child: Text(action)),
-            ],
+    // A live region, so screen readers read the notice when it appears.
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Material(
+          color: c.soft,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+            child: Row(
+              children: [
+                Expanded(child: Text(text)),
+                TextButton(onPressed: onPressed, child: Text(action)),
+              ],
+            ),
           ),
         ),
       ),
@@ -449,7 +448,7 @@ class EntryTable extends StatelessWidget {
                     cells: [
                       DataCell(Text(formatDate(r.entry.date))),
                       DataCell(
-                        Text(
+                        AmountText(
                           r.net == null ? 'No rates' : fmt.total(r.net!),
                           style: TextStyle(
                             color: r.net == null ? c.warning : null,
@@ -498,32 +497,68 @@ class HistoryPage extends StatelessWidget {
         separatorBuilder: (_, _) => const Divider(),
         itemBuilder: (context, i) {
           final r = rows[i];
-          return ListTile(
-            title: Text(formatDate(r.entry.date)),
-            subtitle: Text('${r.entry.items.length} items'),
-            trailing: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  r.net == null ? 'No rates' : fmt.total(r.net!),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: r.net == null ? c.warning : null,
+          final n = r.entry.items.length;
+          return MergeSemantics(
+            child: Semantics(
+              button: true,
+              child: InkWell(
+                onTap: () => openEntry(context, entry: r.entry),
+                child: AmountRow(
+                  title: Text(formatDate(r.entry.date)),
+                  subtitle: Text(
+                    '$n ${n == 1 ? 'item' : 'items'}',
+                    style: TextStyle(color: c.muted),
                   ),
+                  amount: AmountText(
+                    r.net == null ? 'No rates' : fmt.total(r.net!),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: r.net == null ? c.warning : null,
+                    ),
+                  ),
+                  note: r.change == null
+                      ? null
+                      : ChangeText(
+                          r.change!,
+                          base: r.base,
+                          style: const TextStyle(fontSize: 12),
+                        ),
                 ),
-                if (r.change != null)
-                  ChangeText(
-                    r.change!,
-                    base: r.base,
-                    style: const TextStyle(fontSize: 12),
-                  ),
-              ],
+              ),
             ),
-            onTap: () => openEntry(context, entry: r.entry),
           );
         },
       ),
     );
   }
+}
+
+/// Four cards in a row when there's room for them at the user's text size,
+/// otherwise two rows of two.
+class _StatCards extends StatelessWidget {
+  const _StatCards({required this.cards});
+  final List<Widget> cards;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      Widget row(List<Widget> cards) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final card in cards) ...[
+            Expanded(child: card),
+            if (card != cards.last) const SizedBox(width: 12),
+          ],
+        ],
+      );
+      if (box.maxWidth >= 960 * textFactor(context)) return row(cards);
+      return Column(
+        children: [
+          row(cards.sublist(0, 2)),
+          const SizedBox(height: 12),
+          row(cards.sublist(2)),
+        ],
+      );
+    },
+  );
 }
