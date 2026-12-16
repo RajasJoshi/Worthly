@@ -82,10 +82,7 @@ class BreakdownPage extends StatelessWidget {
         b.byCurrency.where((s) => s.currency != view && s.net != 0).toList()
           ..sort((a, b) => b.net.abs().compareTo(a.net.abs()));
     if (foreign.isEmpty) return null;
-    String name(String code) {
-      final n = currencyOf(code).name;
-      return 'the ${n[0].toLowerCase()}${n.substring(1)}';
-    }
+    String name(String code) => 'the ${currencyNameInSentence(code)}';
 
     final first = foreign.first;
     var text =

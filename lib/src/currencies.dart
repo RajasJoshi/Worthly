@@ -58,6 +58,19 @@ final Map<String, Currency> currencyByCode = {
 Currency currencyOf(String code) =>
     currencyByCode[code] ?? Currency(code, code, '');
 
+/// The currency's name as it reads in the middle of a sentence, such as
+/// "the euro", "the US dollar" or "the Indian rupee". Only a name that is a
+/// single ordinary word starts with a small letter; names led by a country
+/// or a people keep their capitals.
+String currencyNameInSentence(String code) {
+  final n = currencyOf(code).name;
+  final rest = n.substring(1);
+  if (n.length > 1 && !n.contains(' ') && rest == rest.toLowerCase()) {
+    return '${n[0].toLowerCase()}$rest';
+  }
+  return n;
+}
+
 /// Currency names in plain words, for the Breakdown screen.
 String currencyPlural(String code) => switch (code) {
   'USD' || 'CAD' || 'AUD' || 'HKD' || 'SGD' || 'NZD' => 'dollars',
