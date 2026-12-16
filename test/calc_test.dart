@@ -58,6 +58,26 @@ void main() {
     expect(s.rates, closeTo(0, 1e-9));
   });
 
+  test('growth is a percentage of the net worth it started from', () {
+    expect(growthPercent(120, 1000), closeTo(12, 1e-9));
+    expect(growthPercent(-80, 2080), closeTo(-3.846, 1e-3));
+    // The parts of a split add up to the whole.
+    expect(
+      growthPercent(100, 1000)! + growthPercent(20, 1000)!,
+      closeTo(growthPercent(120, 1000)!, 1e-9),
+    );
+  });
+
+  test('no growth percentage from nothing or from a negative net worth', () {
+    expect(growthPercent(100, 0), isNull);
+    expect(growthPercent(100, 0.4), isNull);
+    expect(growthPercent(300, -500), isNull);
+    expect(growthPercent(-300, -500), isNull);
+    expect(growthPercent(double.nan, 1000), isNull);
+    expect(growthPercent(1, double.infinity), isNull);
+    expect(growthPercent(double.maxFinite, 1), isNull);
+  });
+
   test('chart series skips entries without rates and respects the range', () {
     final entries = [
       entry(DateTime(2025, 1, 1), [cash]),

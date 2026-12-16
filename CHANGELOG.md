@@ -6,6 +6,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Each change in net worth also shows as a percentage of the net worth it
+  started from, such as +₹2,39,451 (+8.5%): on the Log, in the list of
+  entries and on the entry screen, for the total and for the balances and
+  exchange rate parts. No percentage shows when net worth started at zero
+  or below, or while amounts are hidden.
+
 ## 1.1.0
 
 ### Added

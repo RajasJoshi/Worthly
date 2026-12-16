@@ -724,6 +724,7 @@ class _EntryPageState extends State<EntryPage> {
     final split = prev == null || totals == null
         ? null
         : changeBetween(prev, draft, home);
+    final before = prev == null ? null : entryNet(prev, home);
     final fmt = Fmt(state);
     return Card(
       child: Padding(
@@ -749,12 +750,16 @@ class _EntryPageState extends State<EntryPage> {
                       spacing: 6,
                       children: [
                         Text('Balances', style: TextStyle(color: c.muted)),
-                        ChangeText(split.balances, currency: home),
+                        ChangeText(
+                          split.balances,
+                          currency: home,
+                          base: before,
+                        ),
                         Text(
                           '· Exchange rate',
                           style: TextStyle(color: c.muted),
                         ),
-                        ChangeText(split.rates, currency: home),
+                        ChangeText(split.rates, currency: home, base: before),
                       ],
                     ),
                 ],
@@ -771,6 +776,7 @@ class _EntryPageState extends State<EntryPage> {
                   ChangeText(
                     split.total,
                     currency: home,
+                    base: before,
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w600,

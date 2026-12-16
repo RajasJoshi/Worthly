@@ -49,6 +49,15 @@ AppData sample() => AppData(
   ],
 );
 
+/// Opens the phone's History page, scrolling the Log first so the button
+/// isn't under the New entry button.
+Future<void> openHistory(WidgetTester tester) async {
+  await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+  await tester.pumpAndSettle();
+  await tester.tap(find.textContaining('See all'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('welcome, first entry, then the log shows the total', (
     tester,
@@ -77,15 +86,77 @@ void main() {
     await pumpApp(tester, data: sample());
     // 1100 + 1100 - 200 = 2000 now; 1000 + 1080 = 2080 before.
     expect(find.text(r'$2,000'), findsWidgets);
-    expect(find.text('−\$80'), findsWidgets);
+    // Each change is also a share of the 2080 it started from.
+    expect(find.text('−\$80 (−3.8%)'), findsWidgets);
     // Balances: +100 cash, -200 card; rates: +20 on the euros.
-    expect(find.text('−\$100'), findsWidgets);
-    expect(find.text(r'+$20'), findsWidgets);
+    expect(find.text('−\$100 (−4.8%)'), findsWidgets);
+    expect(find.text(r'+$20 (+1.0%)'), findsWidgets);
 
     await tester.tap(find.byTooltip('Hide amounts'));
     await tester.pumpAndSettle();
     expect(find.text(r'$2,000'), findsNothing);
     expect(find.text(mask), findsWidgets);
+    expect(find.textContaining('%)'), findsNothing);
+  });
+
+  testWidgets('the entry screen shows the change as a percentage', (
+    tester,
+  ) async {
+    await pumpApp(tester, data: sample());
+    // The newest entry comes first in the table.
+    await tester.tap(find.text('Edit').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Since 1 Oct 2026'), findsOneWidget);
+    expect(find.text('−\$80 (−3.8%)'), findsOneWidget);
+    expect(find.text('−\$100 (−4.8%)'), findsOneWidget);
+    expect(find.text(r'+$20 (+1.0%)'), findsOneWidget);
+  });
+
+  testWidgets('no percentage for a change that rounds to nothing', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      data: AppData(
+        settings: const Settings(homeCurrency: 'USD'),
+        entries: [
+          entry(DateTime(2026, 10, 1), const [
+            Item(name: 'Cash', currency: 'USD', value: 1000),
+          ], id: 'a'),
+          entry(DateTime(2026, 11, 1), const [
+            Item(name: 'Cash', currency: 'USD', value: 1100),
+          ], id: 'b'),
+        ],
+      ),
+    );
+    expect(find.text(r'+$100 (+10.0%)'), findsWidgets);
+    // Rates didn't move.
+    expect(find.text(r'$0'), findsOneWidget);
+    expect(find.textContaining('(0.0%)'), findsNothing);
+  });
+
+  testWidgets('no percentage when net worth started at zero or below', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      data: AppData(
+        settings: const Settings(homeCurrency: 'USD'),
+        entries: [
+          entry(DateTime(2026, 10, 1), const [
+            Item(name: 'Cash', currency: 'USD', value: 500),
+            Item(name: 'Loan', currency: 'USD', value: 1000, owed: true),
+          ], id: 'a'),
+          entry(DateTime(2026, 11, 1), const [
+            Item(name: 'Cash', currency: 'USD', value: 800),
+            Item(name: 'Loan', currency: 'USD', value: 1000, owed: true),
+          ], id: 'b'),
+        ],
+      ),
+    );
+    // From −500 to −200.
+    expect(find.text(r'+$300'), findsWidgets);
+    expect(find.textContaining('%)'), findsNothing);
   });
 
   testWidgets('deleting an entry asks first', (tester) async {
@@ -132,6 +203,13 @@ void main() {
     await pumpApp(tester, data: sample(), size: const Size(400, 860));
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.text('See all 2 entries'), findsOneWidget);
+    expect(find.text('−\$80 (−3.8%)'), findsOneWidget);
+
+    await openHistory(tester);
+    expect(find.text('History'), findsOneWidget);
+    expect(find.text('−\$80 (−3.8%)'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Breakdown').last);
     await tester.pumpAndSettle();
@@ -182,8 +260,7 @@ void main() {
       data: sample(),
       size: const Size(400, 860),
     );
-    await tester.tap(find.text('See all 2 entries'));
-    await tester.pumpAndSettle();
+    await openHistory(tester);
     // The newest entry has Cash, Savings and Card.
     await tester.tap(find.text('3 items'));
     await tester.pumpAndSettle();
