@@ -1,6 +1,6 @@
 # Privacy policy
 
-_Last updated: 16 December 2026_
+_Last updated: 17 December 2026_
 
 Worthly is a free, open-source app. This policy covers the app on all
 platforms (Android, Windows, macOS and Linux).
@@ -58,6 +58,14 @@ stores leave the check out entirely, because the store updates the app. See
 [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)
 for how GitHub handles requests.
 
+## Reminders
+
+If you turn on a reminder to log your balances, the app works out the
+next date on your device. On Android it asks the system to show a
+notification at that time. The notification says only how long it has
+been since your last entry, never an amount, and nothing is sent over the
+network. Turning the reminder off cancels it.
+
 ## Files you save
 
 Backup and CSV files are written only where you choose. If you upload them
@@ -71,6 +79,11 @@ backups are encrypted on your device before they are written.
 - **Install apps:** only in the copy from GitHub, so it can install an
   update you chose to download. Android asks you to allow this the first
   time, and still asks you to confirm each update.
+- **Notifications:** on Android 13 and later, Android asks you to allow
+  them when you choose a reminder in Settings, or tap Allow next to it.
+  Until you do, the reminder still shows inside the app.
+- **Run at startup:** so a reminder you set still comes after the phone
+  restarts. The app does nothing else at startup.
 - **Biometric:** only if you turn on "Lock the app", to unlock with your
   fingerprint, face or device PIN. The app never receives your biometric data.
 

@@ -21,6 +21,10 @@ balances (money in, out and market moves) and what came from exchange rates.
   (fixed deposits, PPF, ISAs, 401(k)s and more)
 - "Show in" any currency without changing your home currency
 - Indian (₹2,50,000) or international (₹250,000) grouping for rupees
+- A net worth goal, with how far along you are and, if you set a date,
+  about how much to add each month
+- A reminder to log your balances every week, month or 3 months, as a
+  notification on Android and a note in the app everywhere
 - Import from a spreadsheet (.xlsx or CSV) and export to .xlsx or CSV
 - Backup files, optionally protected with a password
 - Optional app lock with the device PIN or fingerprint, and hidden amounts
@@ -97,6 +101,8 @@ Publishing a release, signing and app store notes are in
 | Totals, change split, breakdown | `lib/src/calc.dart` |
 | Growth by type over a range | `lib/src/growth.dart` |
 | Yearly reports | `lib/src/yearly.dart` |
+| Net worth goal and progress | `lib/src/goal.dart` |
+| Reminders to log | `lib/src/reminders.dart`, `android/.../Reminders.kt` |
 | Exchange rates (Frankfurter) | `lib/src/rates.dart` |
 | Update check and install | `lib/src/updates.dart`, `android/.../UpdateInstaller.kt` |
 | Backup files and encryption | `lib/src/backup.dart` |
