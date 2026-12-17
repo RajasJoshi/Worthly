@@ -6,14 +6,6 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-<<<<<<< HEAD
-### Security
-
-- Every file on a GitHub release comes with a signed build provenance
-  attestation, which says which repository, workflow, tag and commit built
-  it, and each platform's downloads are linked to their SBOM the same way.
-  Check a download with `gh attestation verify`, as the README describes.
-=======
 ### Added
 
 - A report for each year, from Year by year on the Breakdown screen:
@@ -21,7 +13,23 @@ uses [Semantic Versioning](https://semver.org/).
   percentage, and split into balances and exchange rates), a chart of
   the year and how each type grew. Each year starts where the one before
   it ended, so the years add up; the first starts at your first entry.
->>>>>>> Add yearly reports to the changelog
+- The net worth chart on the Log shows where net worth is heading if its
+  trend holds, as a dashed line, with a line under the chart such as "If
+  the trend holds: about ₹36,50,000 by 2 Nov 2027". The trend is the
+  straight line that best fits the entries in the chart's range (6 months,
+  1 year or All), by date, so uneven gaps between entries count properly.
+  It goes as far ahead as the entries go back, at most a year, and says
+  how many entries over how long it comes from and how much a month it
+  adds. It needs 4 entries over 3 months; until then the chart says so.
+  Amounts are rounded to three figures, hidden amounts hide it, and screen
+  readers read it with the chart.
+
+### Security
+
+- Every file on a GitHub release comes with a signed build provenance
+  attestation, which says which repository, workflow, tag and commit built
+  it, and each platform's downloads are linked to their SBOM the same way.
+  Check a download with `gh attestation verify`, as the README describes.
 
 ## 1.2.0
 

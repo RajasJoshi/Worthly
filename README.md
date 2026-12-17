@@ -14,6 +14,8 @@ balances (money in, out and market moves) and what came from exchange rates.
   each type and how much came from exchange rates
 - A report for each year: where net worth started and ended, the change
   and how each type grew
+- A projection of where net worth is heading if its trend holds, saying
+  how many entries it comes from
 - A type for each item, such as cash, stocks, retirement or a mortgage,
   plus account types from India, the UK, the US, Canada and Australia
   (fixed deposits, PPF, ISAs, 401(k)s and more)
