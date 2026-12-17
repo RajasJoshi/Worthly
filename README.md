@@ -12,6 +12,8 @@ balances (money in, out and market moves) and what came from exchange rates.
   currency
 - Growth by type over 6 months, a year or all entries, with a chart for
   each type and how much came from exchange rates
+- A report for each year: where net worth started and ended, the change
+  and how each type grew
 - A type for each item, such as cash, stocks, retirement or a mortgage,
   plus account types from India, the UK, the US, Canada and Australia
   (fixed deposits, PPF, ISAs, 401(k)s and more)
