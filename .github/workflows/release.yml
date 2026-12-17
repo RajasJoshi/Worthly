@@ -6,8 +6,8 @@ on:
   push:
     tags: ["v*"]
 
-# Build jobs can only read the repository. Only the last job, which makes
-# the draft release, can write.
+# Build jobs can only read the repository. Only the attest job can sign,
+# and only the last job, which makes the draft release, can write.
 permissions:
   contents: read
 
@@ -316,8 +316,89 @@ jobs:
           name: dist-sbom-${{ matrix.platform }}
           path: dist/*
 
-  release:
+  # Signs a record of how each release file was built (a build provenance
+  # attestation: this repository, this workflow, the tag and commit) and
+  # links each platform's files to their SBOM. The signatures come from
+  # Sigstore with a short-lived certificate tied to this workflow run, and
+  # GitHub keeps the attestations, so anyone can check a download with
+  # `gh attestation verify` (see docs/RELEASING.md). This is the only job
+  # that can ask for a signing token, and it runs no project code.
+  attest:
     needs: [android, linux, windows, macos, sbom]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # to get the Sigstore signing certificate
+      attestations: write # to store the attestations on GitHub
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      # Made here rather than in the release job, so the sums file is
+      # attested like every other file.
+      - name: Write SHA256SUMS.txt
+        run: |
+          set -o pipefail
+          cd dist && sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Attest build provenance for every release file
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: Attest the Android SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/worthly-${{ github.ref_name }}-android.apk
+            dist/worthly-${{ github.ref_name }}-android.aab
+          sbom-path: dist/worthly-${{ github.ref_name }}-android-sbom.cdx.json
+      - name: Attest the Linux SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/worthly-${{ github.ref_name }}-linux-x64.tar.gz
+          sbom-path: dist/worthly-${{ github.ref_name }}-linux-sbom.cdx.json
+      - name: Attest the Windows SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/worthly-${{ github.ref_name }}-windows-x64.zip
+          sbom-path: dist/worthly-${{ github.ref_name }}-windows-sbom.cdx.json
+      - name: Attest the macOS SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/worthly-${{ github.ref_name }}-macos.zip
+          sbom-path: dist/worthly-${{ github.ref_name }}-macos-sbom.cdx.json
+      # Checks every file the way docs/RELEASING.md tells users to, so a
+      # release never goes out with attestations that don't verify.
+      - name: Verify the attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          identity=(--repo "$GITHUB_REPOSITORY"
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+            --source-ref "$GITHUB_REF" --deny-self-hosted-runners)
+          for f in dist/*; do
+            echo "Provenance: $f"
+            gh attestation verify "$f" "${identity[@]}" > /dev/null
+          done
+          for f in "dist/worthly-$TAG-android.apk" "dist/worthly-$TAG-android.aab" \
+            "dist/worthly-$TAG-linux-x64.tar.gz" "dist/worthly-$TAG-windows-x64.zip" \
+            "dist/worthly-$TAG-macos.zip"; do
+            echo "SBOM: $f"
+            gh attestation verify "$f" "${identity[@]}" \
+              --predicate-type https://cyclonedx.org/bom > /dev/null
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-sums
+          path: dist/SHA256SUMS.txt
+
+  release:
+    needs: [android, linux, windows, macos, sbom, attest]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -335,7 +416,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
-          cd dist && sha256sum -- * > SHA256SUMS.txt && cd ..
+          # dist has SHA256SUMS.txt from the attest job.
+          test -s dist/SHA256SUMS.txt
           # The notes are this version's part of CHANGELOG.md. The app shows
           # them when it offers the update, up to the --- line.
           version=${GITHUB_REF_NAME#v}
