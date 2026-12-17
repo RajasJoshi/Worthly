@@ -6,8 +6,12 @@
 library;
 
 import 'asset_class.dart';
+import 'goal.dart';
+import 'reminders.dart';
 
 export 'asset_class.dart';
+export 'goal.dart' show Goal;
+export 'reminders.dart' show ReminderEvery;
 
 /// One thing the user owns or owes, as recorded in one entry.
 class Item {
@@ -238,7 +242,7 @@ class Settings {
     this.homeCurrency,
     this.indianGrouping = true,
     this.appearance = Appearance.system,
-    this.monthlyReminder = true,
+    this.reminder = ReminderEvery.month,
     this.lockApp = false,
     this.hideOnOpen = false,
     this.passwordBackups = true,
@@ -252,7 +256,9 @@ class Settings {
   /// Group rupee amounts the Indian way (₹2,50,000).
   final bool indianGrouping;
   final Appearance appearance;
-  final bool monthlyReminder;
+
+  /// How long after the last entry to remind the user to log balances.
+  final ReminderEvery reminder;
   final bool lockApp;
   final bool hideOnOpen;
   final bool passwordBackups;
@@ -266,7 +272,7 @@ class Settings {
     String? homeCurrency,
     bool? indianGrouping,
     Appearance? appearance,
-    bool? monthlyReminder,
+    ReminderEvery? reminder,
     bool? lockApp,
     bool? hideOnOpen,
     bool? passwordBackups,
@@ -276,7 +282,7 @@ class Settings {
     homeCurrency: homeCurrency ?? this.homeCurrency,
     indianGrouping: indianGrouping ?? this.indianGrouping,
     appearance: appearance ?? this.appearance,
-    monthlyReminder: monthlyReminder ?? this.monthlyReminder,
+    reminder: reminder ?? this.reminder,
     lockApp: lockApp ?? this.lockApp,
     hideOnOpen: hideOnOpen ?? this.hideOnOpen,
     passwordBackups: passwordBackups ?? this.passwordBackups,
@@ -288,7 +294,10 @@ class Settings {
     if (homeCurrency != null) 'homeCurrency': homeCurrency,
     'indianGrouping': indianGrouping,
     'appearance': appearance.name,
-    'monthlyReminder': monthlyReminder,
+    // Versions before 1.3 read only this on-or-off setting. They remind
+    // monthly when it is on.
+    'monthlyReminder': reminder != ReminderEvery.off,
+    'reminder': reminder.id,
     'lockApp': lockApp,
     'hideOnOpen': hideOnOpen,
     'passwordBackups': passwordBackups,
@@ -304,7 +313,12 @@ class Settings {
       (a) => a.name == j['appearance'],
       orElse: () => Appearance.system,
     ),
-    monthlyReminder: j['monthlyReminder'] as bool? ?? true,
+    // Files from before 1.3 have only the on-or-off setting.
+    reminder:
+        ReminderEvery.fromId(j['reminder']) ??
+        ((j['monthlyReminder'] as bool? ?? true)
+            ? ReminderEvery.month
+            : ReminderEvery.off),
     lockApp: j['lockApp'] as bool? ?? false,
     hideOnOpen: j['hideOnOpen'] as bool? ?? false,
     passwordBackups: j['passwordBackups'] as bool? ?? true,
@@ -321,6 +335,7 @@ class AppData {
     this.settings = const Settings(),
     List<Entry>? entries,
     this.changedAt,
+    this.goal,
   }) : entries = sortEntries(entries ?? const []);
 
   static const formatVersion = 1;
@@ -330,8 +345,12 @@ class AppData {
   /// Oldest first.
   final List<Entry> entries;
 
-  /// When an entry was last added, changed or deleted.
+  /// When an entry or the goal was last added, changed or deleted.
   final DateTime? changedAt;
+
+  /// The net worth the user is aiming for, if they set one. Versions
+  /// before 1.3 ignore it, and drop it if they save the file.
+  final Goal? goal;
 
   /// True if entries changed after the last backup file was saved.
   bool get needsBackup =>
@@ -347,6 +366,15 @@ class AppData {
     settings: settings ?? this.settings,
     entries: entries ?? this.entries,
     changedAt: changedAt ?? this.changedAt,
+    goal: goal,
+  );
+
+  /// The same data with [goal] set, or with no goal when null.
+  AppData withGoal(Goal? goal) => AppData(
+    settings: settings,
+    entries: entries,
+    changedAt: changedAt,
+    goal: goal,
   );
 
   Map<String, dynamic> toJson() => {
@@ -354,6 +382,7 @@ class AppData {
     'version': formatVersion,
     'settings': settings.toJson(),
     if (changedAt != null) 'changedAt': changedAt!.toUtc().toIso8601String(),
+    if (goal != null) 'goal': goal!.toJson(),
     'entries': [for (final e in entries) e.toJson()],
   };
 
@@ -372,6 +401,7 @@ class AppData {
       changedAt: j['changedAt'] == null
           ? null
           : DateTime.parse(j['changedAt'] as String).toLocal(),
+      goal: Goal.fromJson(j['goal']),
       entries: [
         for (final e in j['entries'] as List? ?? const [])
           Entry.fromJson(e as Map<String, dynamic>),

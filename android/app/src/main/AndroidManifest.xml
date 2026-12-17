@@ -8,6 +8,12 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- Lets the app lock use the device PIN, fingerprint or face. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+    <!-- The reminder to log balances. Android 13 and later ask the user
+         first; the reminder still shows in the app without it. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Sets the reminder's alarm again after the phone restarts, which
+         clears alarms. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <application
         android:label="Worthly"
         android:allowBackup="false"
@@ -39,6 +45,16 @@
         <receiver
             android:name=".UpdateStatusReceiver"
             android:exported="false"/>
+        <!-- Shows the reminder notification, and sets its alarm again
+             after a restart or an update of the app. -->
+        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -8,7 +8,9 @@ import '../config.dart';
 import '../device.dart';
 import '../model.dart';
 import '../money.dart';
+import '../reminders.dart';
 import 'flows.dart';
+import 'goal_ui.dart';
 import 'theme.dart';
 import 'update_ui.dart';
 import 'widgets.dart';
@@ -85,6 +87,21 @@ class SettingsPage extends StatelessWidget {
               ],
             ),
           ),
+          const SectionTitle('Goal'),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.flag_outlined),
+              title: const Text('Net worth goal'),
+              subtitle: AmountText(
+                state.data.goal == null
+                    ? 'Not set. Pick an amount to aim for, and a date if you like.'
+                    : goalSummary(Fmt(state), state.data.goal!),
+                style: muted,
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => showGoalDialog(context),
+            ),
+          ),
           const SectionTitle('App'),
           Card(
             child: Column(
@@ -113,15 +130,7 @@ class SettingsPage extends StatelessWidget {
                   ),
                 ),
                 const Divider(),
-                SwitchListTile(
-                  title: const Text('Remind me every month'),
-                  subtitle: Text(
-                    'Shows a reminder in the app a month after your last entry.',
-                    style: muted,
-                  ),
-                  value: s.monthlyReminder,
-                  onChanged: (v) => set(s.copyWith(monthlyReminder: v)),
-                ),
+                const _ReminderTile(),
                 const Divider(),
                 SwitchListTile(
                   title: const Text('Lock the app'),
@@ -306,6 +315,98 @@ class SettingsPage extends StatelessWidget {
 
 /// A setting with a row of choices under its title. The choices scroll
 /// sideways on narrow screens.
+/// How often to be reminded to log, and whether notifications are
+/// allowed.
+class _ReminderTile extends StatelessWidget {
+  const _ReminderTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final c = context.colors;
+    final every = state.settings.reminder;
+    final notifies = state.reminders?.supported ?? false;
+    final blocked =
+        notifies &&
+        every != ReminderEvery.off &&
+        state.notificationAccess == NotificationAccess.off;
+    final String how;
+    if (every == ReminderEvery.off) {
+      how = 'Off.';
+    } else if (notifies && !blocked) {
+      how =
+          '${every.label}. Sends a notification and shows a reminder in '
+          'the app ${every.span} after your last entry.';
+    } else {
+      how =
+          '${every.label}. Shows a reminder in the app ${every.span} after '
+          'your last entry.';
+    }
+    return Column(
+      children: [
+        ListTile(
+          title: const Text('Remind me to log'),
+          subtitle: Text(how, style: TextStyle(color: c.muted)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () async {
+            final picked = await showDialog<ReminderEvery>(
+              context: context,
+              builder: (context) => SimpleDialog(
+                title: const Text('Remind me to log'),
+                children: [
+                  for (final r in ReminderEvery.values)
+                    Semantics(
+                      selected: r == every,
+                      inMutuallyExclusiveGroup: true,
+                      child: SimpleDialogOption(
+                        onPressed: () => Navigator.pop(context, r),
+                        child: Row(
+                          spacing: 12,
+                          children: [
+                            Icon(
+                              r == every
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_unchecked,
+                              color: r == every ? c.gain : c.muted,
+                            ),
+                            Expanded(child: Text(r.label)),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+            if (picked == null || picked == every) return;
+            await state.setReminder(picked);
+          },
+        ),
+        if (blocked)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+            child: Row(
+              children: [
+                Icon(Icons.notifications_off_outlined, color: c.warning),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Notifications are off for Worthly, so the reminder '
+                    'only shows in the app.',
+                    style: TextStyle(color: c.warning),
+                  ),
+                ),
+                TextButton(
+                  onPressed: state.allowNotifications,
+                  child: const Text('Allow'),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _Choice extends StatelessWidget {
   const _Choice({required this.title, required this.child});
   final String title;

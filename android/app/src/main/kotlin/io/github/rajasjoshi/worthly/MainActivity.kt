@@ -25,6 +25,10 @@ class MainActivity : FlutterFragmentActivity() {
             this,
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UpdateInstaller.CHANNEL),
         )
+        reminders = Reminders(
+            this,
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, Reminders.CHANNEL),
+        )
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PRIVACY_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -40,10 +44,24 @@ class MainActivity : FlutterFragmentActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         updates?.detach()
         updates = null
+        reminders?.detach()
+        reminders = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private var updates: UpdateInstaller? = null
+    private var reminders: Reminders? = null
+
+    // The answer to Android 13's question about notifications.
+    @Deprecated("Still how a FragmentActivity hears the answer.")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        reminders?.onPermissionResult(requestCode)
+    }
 
     // Older Android versions can only keep the screen out of the recent
     // apps with FLAG_SECURE, which also blocks screenshots and screen

@@ -25,7 +25,7 @@ AppData randomAppData(Random r, {int? entries}) {
       homeCurrency: r.nextBool() ? home : null,
       indianGrouping: r.nextBool(),
       appearance: Appearance.values[r.nextInt(Appearance.values.length)],
-      monthlyReminder: r.nextBool(),
+      reminder: ReminderEvery.values[r.nextInt(ReminderEvery.values.length)],
       lockApp: r.nextBool(),
       hideOnOpen: r.nextBool(),
       passwordBackups: r.nextBool(),
@@ -35,6 +35,15 @@ AppData randomAppData(Random r, {int? entries}) {
     ),
     changedAt: r.nextBool()
         ? DateTime.utc(2026, 1, 1).add(Duration(seconds: r.nextInt(1 << 30)))
+        : null,
+    goal: r.nextBool()
+        ? Goal(
+            amount: randomAmount(r).abs() + 1,
+            currency: code(),
+            by: r.nextBool()
+                ? DateTime(2000).add(Duration(days: r.nextInt(40000)))
+                : null,
+          )
         : null,
     entries: [
       for (final d in days)

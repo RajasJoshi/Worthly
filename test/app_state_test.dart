@@ -186,7 +186,7 @@ void main() {
       expect(await s.setLock(false), UnlockResult.unlocked);
       expect(s.privateScreen, isFalse);
       // Only changes are sent, not every save.
-      await s.updateSettings(s.settings.copyWith(monthlyReminder: false));
+      await s.updateSettings(s.settings.copyWith(reminder: ReminderEvery.off));
       expect(device.privateScreen, [false, true, false]);
     },
   );
