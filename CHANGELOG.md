@@ -6,6 +6,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- Every file on a GitHub release comes with a signed build provenance
+  attestation, which says which repository, workflow, tag and commit built
+  it, and each platform's downloads are linked to their SBOM the same way.
+  Check a download with `gh attestation verify`, as the README describes.
+
 ## 1.2.0
 
 ### Added

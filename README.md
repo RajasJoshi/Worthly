@@ -40,6 +40,23 @@ backup file** and upload the file to the cloud drive of your choice (for
 example Proton Drive). To move to a new device, install the app there and
 choose **Restore from a backup**.
 
+## Checking a download
+
+From 1.3.0, every file on a GitHub release comes with a signed record of
+how it was built: which repository, workflow, tag and commit made it, on
+GitHub's own machines. To check a file you downloaded, use the
+[GitHub CLI](https://cli.github.com), signed in with `gh auth login`:
+
+```sh
+gh attestation verify worthly-v1.3.0-android.apk \
+  --repo RajasJoshi/Worthly \
+  --signer-workflow RajasJoshi/Worthly/.github/workflows/release.yml
+```
+
+If the file was changed after the build, or came from somewhere else, the
+check fails. Each release's SBOM is linked to its downloads the same way.
+See [docs/RELEASING.md](docs/RELEASING.md#build-provenance) for more.
+
 ## Building from source
 
 You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or
