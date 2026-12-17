@@ -60,6 +60,14 @@ AppData sample() => AppData(
   ],
 );
 
+/// Opens the first entry in the computer's table of entries, scrolling the
+/// Log to it first.
+Future<void> editFirstEntry(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('Edit').first);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Edit').first);
+}
+
 /// Opens the phone's History page, scrolling the Log first so the button
 /// isn't under the New entry button.
 Future<void> openHistory(WidgetTester tester) async {
@@ -141,7 +149,7 @@ void main() {
   ) async {
     await pumpApp(tester, data: sample());
     // The newest entry comes first in the table.
-    await tester.tap(find.text('Edit').first);
+    await editFirstEntry(tester);
     await tester.pumpAndSettle();
     expect(find.text('Since 1 Oct 2026'), findsOneWidget);
     expect(find.text('−\$80 (−3.8%)'), findsOneWidget);
@@ -198,7 +206,7 @@ void main() {
     expect(find.text(r'+$400'), findsWidgets);
     expect(find.textContaining('%)'), findsNothing);
 
-    await tester.tap(find.text('Edit').first);
+    await editFirstEntry(tester);
     await tester.pumpAndSettle();
     // The total, all of it from balances.
     expect(find.text(r'+$400'), findsNWidgets(2));
@@ -213,7 +221,7 @@ void main() {
 
   testWidgets('deleting an entry asks first', (tester) async {
     final state = await pumpApp(tester, data: sample());
-    await tester.tap(find.text('Edit').first);
+    await editFirstEntry(tester);
     await tester.pumpAndSettle();
     expect(find.text('Edit entry'), findsOneWidget);
     await tester.tap(find.text('Delete entry'));
@@ -291,7 +299,7 @@ void main() {
     tester,
   ) async {
     final state = await pumpApp(tester, data: sample());
-    await tester.tap(find.text('Edit').first);
+    await editFirstEntry(tester);
     await tester.pumpAndSettle();
     // The rows are Cash, Savings and Card; change Cash to a loan.
     await tester.tap(find.text('Other assets').first);

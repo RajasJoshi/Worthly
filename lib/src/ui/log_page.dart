@@ -6,9 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import '../calc.dart';
 import '../model.dart';
 import '../money.dart';
+import '../projection.dart';
 import 'chart.dart';
 import 'entry_page.dart';
 import 'flows.dart';
+import 'projection_note.dart';
 import 'theme.dart';
 import 'update_ui.dart';
 import 'widgets.dart';
@@ -46,6 +48,7 @@ class _LogPageState extends State<LogPage> {
       view,
       from: rangeStart(_range, state.today),
     );
+    final projection = projectNetWorth(series);
 
     final cards = <Widget>[
       StatCard(
@@ -157,7 +160,12 @@ class _LogPageState extends State<LogPage> {
                     points: series,
                     format: fmt.total,
                     height: wide ? 260 : 200,
+                    projection: projection,
                   ),
+                  if (series.length >= 2) ...[
+                    const SizedBox(height: 8),
+                    ProjectionNote(series: series, projection: projection),
+                  ],
                 ],
               ),
             ),
