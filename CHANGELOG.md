@@ -23,6 +23,19 @@ uses [Semantic Versioning](https://semver.org/).
   adds. It needs 4 entries over 3 months; until then the chart says so.
   Amounts are rounded to three figures, hidden amounts hide it, and screen
   readers read it with the chart.
+- A net worth goal: an amount, in any currency, and a date if you like.
+  The Log shows how far along you are, how much is left and, with a date,
+  about how much to add each month. Set it in Settings or from the Log.
+  Hidden amounts hide it too.
+- The reminder to log your balances can now come every week, every month
+  or every 3 months after your last entry, or be off. On Android it also
+  comes as a notification at 10 AM on the day it is due, even after a
+  restart. Android 13 and later need you to allow notifications: choose a
+  reminder in Settings, or tap Allow next to it. On Windows, macOS and
+  Linux it shows in the app as before. The notification never shows an
+  amount.
+- Backups include the goal and the reminder choice. Versions before 1.3
+  ignore the goal and keep a monthly reminder for any choice but off.
 
 ### Security
 

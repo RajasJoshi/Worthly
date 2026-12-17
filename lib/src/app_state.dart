@@ -8,8 +8,10 @@ import 'package:flutter/foundation.dart';
 import 'backup.dart';
 import 'calc.dart';
 import 'device.dart';
+import 'goal.dart';
 import 'model.dart';
 import 'rates.dart';
+import 'reminders.dart';
 import 'storage.dart';
 import 'updates.dart';
 
@@ -20,6 +22,7 @@ class AppState extends ChangeNotifier {
     required this.rates,
     required this.device,
     this.updates,
+    this.reminders,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
@@ -30,6 +33,11 @@ class AppState extends ChangeNotifier {
   /// Checks for and installs new releases. Null in builds without the
   /// updater, such as app store builds, and in most tests.
   final Updater? updates;
+
+  /// Sends the reminder as a system notification. Null where the app
+  /// builds without it, and in most tests; the reminder then only shows
+  /// in the app.
+  final ReminderScheduler? reminders;
   final DateTime Function() clock;
 
   AppData data = AppData();
@@ -68,6 +76,7 @@ class AppState extends ChangeNotifier {
     _syncPrivateScreen();
     loaded = true;
     notifyListeners();
+    await _syncReminder();
     final u = updates;
     if (u != null) {
       await u.cleanUp();
@@ -80,6 +89,7 @@ class AppState extends ChangeNotifier {
     _syncPrivateScreen();
     notifyListeners();
     if (loadError == null) await storage.save(data);
+    await _syncReminder();
   }
 
   /// Whether the screen is kept out of the recent apps on Android 12 and
@@ -123,6 +133,7 @@ class AppState extends ChangeNotifier {
     }
     if (changed) notifyListeners();
     unawaited(updates?.resumed(automatic: settings.checkForUpdates));
+    unawaited(_syncReminder(force: true));
   }
 
   /// Stays locked unless the device confirms it's the owner. A device
@@ -296,11 +307,78 @@ class AppState extends ChangeNotifier {
     return copy;
   }
 
-  /// A reminder is due a month after the latest entry.
+  // Goal
+
+  Future<void> setGoal(Goal? goal) => _commit(data.withGoal(goal));
+
+  /// Progress towards the goal, or null with no goal or no entry that has
+  /// a total in the goal's currency.
+  GoalProgress? get goalProgressNow {
+    final g = data.goal;
+    return g == null ? null : goalProgress(g, entries, today);
+  }
+
+  // Reminders
+
+  /// A reminder is due once the time picked in Settings has passed since
+  /// the latest entry.
   bool get reminderDue {
     final last = latest;
-    if (!settings.monthlyReminder || last == null) return false;
-    return today.difference(last.date).inDays >= 30;
+    if (last == null) return false;
+    final due = settings.reminder.dueAfter(last.date);
+    return due != null && !today.isBefore(due);
+  }
+
+  /// When the reminder notification is set to arrive, as last sent to the
+  /// system. Null for none.
+  DateTime? get reminderAt => _reminderSent;
+  DateTime? _reminderSent;
+  bool _reminderSynced = false;
+
+  /// Whether notifications are allowed, as last asked. Null until asked.
+  NotificationAccess? notificationAccess;
+
+  /// Sets the notification for the next reminder, or cancels it. Only a
+  /// change is sent, unless [force] is set, as when the app comes back to
+  /// the front: then an overdue reminder moves to a week from today.
+  Future<void> _syncReminder({bool force = false}) async {
+    final r = reminders;
+    if (r == null || !r.supported || loadError != null) return;
+    final at = nextReminderAt(
+      every: settings.reminder,
+      lastEntry: latest?.date,
+      now: clock(),
+    );
+    if (_reminderSynced && at == _reminderSent && !force) return;
+    _reminderSynced = true;
+    _reminderSent = at;
+    final text = reminderText(settings.reminder);
+    await r.schedule(at, title: text.title, body: text.body);
+    final access = await r.access();
+    if (access != notificationAccess) {
+      notificationAccess = access;
+      notifyListeners();
+    }
+  }
+
+  /// Asks the system to allow notifications. Returns the answer.
+  Future<NotificationAccess> allowNotifications() async {
+    final r = reminders;
+    if (r == null || !r.supported) return NotificationAccess.unsupported;
+    final access = await r.requestAccess();
+    notificationAccess = access;
+    notifyListeners();
+    return access;
+  }
+
+  /// Changes how often to be reminded. Turning reminders on asks for
+  /// notifications where they aren't allowed yet.
+  Future<void> setReminder(ReminderEvery every) async {
+    await updateSettings(settings.copyWith(reminder: every));
+    if (every != ReminderEvery.off &&
+        notificationAccess == NotificationAccess.off) {
+      await allowNotifications();
+    }
   }
 
   RestorePreview previewRestore(AppData backup) => RestorePreview(backup, data);

@@ -10,6 +10,7 @@ import '../projection.dart';
 import 'chart.dart';
 import 'entry_page.dart';
 import 'flows.dart';
+import 'goal_ui.dart';
 import 'projection_note.dart';
 import 'theme.dart';
 import 'update_ui.dart';
@@ -113,8 +114,8 @@ class _LogPageState extends State<LogPage> {
           if (state.reminderDue)
             _Notice(
               text:
-                  'It has been over a month since your last entry, on '
-                  '${formatDate(latest.date)}.',
+                  'It has been over ${state.settings.reminder.span} since '
+                  'your last entry, on ${formatDate(latest.date)}.',
               action: 'New entry',
               onPressed: () => openEntry(context),
             ),
@@ -139,6 +140,7 @@ class _LogPageState extends State<LogPage> {
             _StatCards(cards: cards)
           else
             _PhoneSummary(totals: totals, split: split, before: before),
+          const GoalSection(),
           SectionTitle(
             'Net worth over time',
             trailing: RangePicker(

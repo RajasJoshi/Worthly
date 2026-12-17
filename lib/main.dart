@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'src/app_state.dart';
 import 'src/device.dart';
 import 'src/rates.dart';
+import 'src/reminders.dart';
 import 'src/storage.dart';
 import 'src/system_updates.dart';
 import 'src/ui/app.dart';
@@ -30,6 +31,7 @@ Future<void> main() async {
     updates: updatesBuiltIn && UpdatePlatform.current != null
         ? Updater(source: ReleaseSource(), installer: SystemUpdateInstaller())
         : null,
+    reminders: SystemReminders(),
   );
   runApp(WorthlyApp(state: state));
   await state.init();
