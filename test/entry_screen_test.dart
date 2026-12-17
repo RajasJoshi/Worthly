@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:worthly/src/money.dart';
 import 'package:worthly/src/ui/entry_page.dart';
 
-import 'widget_test.dart' show pumpApp, sample;
+import 'widget_test.dart' show editFirstEntry, pumpApp, sample;
 
 const phone = Size(400, 860);
 
@@ -152,7 +152,7 @@ void main() {
 
     testWidgets("saving and deleting don't ask", (tester) async {
       final state = await pumpApp(tester, data: sample());
-      await tester.tap(find.text('Edit').first);
+      await editFirstEntry(tester);
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Cash'), 'Wallet');
       await tester.pumpAndSettle();
@@ -161,7 +161,7 @@ void main() {
       expect(find.text('Discard your changes?'), findsNothing);
       expect(state.entries.last.items.first.name, 'Wallet');
 
-      await tester.tap(find.text('Edit').first);
+      await editFirstEntry(tester);
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Wallet'), 'Cash');
       await tester.tap(find.text('Delete entry'));
@@ -174,7 +174,7 @@ void main() {
 
     testWidgets('typed rates count as a change', (tester) async {
       await pumpApp(tester, data: sample());
-      await tester.tap(find.text('Edit').first);
+      await editFirstEntry(tester);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Edit rates'));
       await tester.pumpAndSettle();
@@ -197,7 +197,7 @@ void main() {
     ) async {
       final semantics = tester.ensureSemantics();
       await pumpApp(tester, data: sample());
-      await tester.tap(find.text('Edit').first);
+      await editFirstEntry(tester);
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Name of item 1'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^Currency of Cash')), findsOne);
@@ -278,7 +278,7 @@ void main() {
               ),
         );
         await pumpApp(tester, data: sample());
-        await tester.tap(find.text('Edit').first);
+        await editFirstEntry(tester);
         await tester.pumpAndSettle();
         await tester.enterText(find.widgetWithText(TextField, 'Savings'), '');
         await tester.pumpAndSettle();
