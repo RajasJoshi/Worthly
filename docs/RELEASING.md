@@ -11,8 +11,9 @@
 3. Run `flutter analyze` and `flutter test`.
 4. Tag the release, for example `v1.1.0`, and push the tag. The tag must
    match `version:` in `pubspec.yaml`, or the workflow stops. The
-   **Release** workflow builds Android, Linux, Windows and macOS and
-   attaches the files to a draft GitHub release. Check the draft, then
+   **Release** workflow builds Android, Linux, Windows and macOS, signs
+   an attestation for each file (see [Build provenance](#build-provenance))
+   and attaches the files to a draft GitHub release. Check the draft, then
    publish it. Installed copies see the update only once it is published.
 
 ## In-app updates
@@ -125,6 +126,63 @@ reason = "Only affects the server side of the package, which Worthly does not us
 The **Dependency check** workflow uses the same file. It checks every
 package in `pubspec.lock`, test-only ones included, on each pull request
 and every Monday.
+
+## Build provenance
+
+After the builds and the SBOM checks, the `attest` job in the Release
+workflow signs a [build provenance attestation](https://docs.github.com/en/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds)
+for every file of the release: the APK and AAB, the Linux, Windows and
+macOS downloads, the SBOM files and `SHA256SUMS.txt`. It records the
+file's SHA-256, this repository, the workflow file, the tag, the commit
+and that it ran on a GitHub-hosted runner. It also attests each platform's
+downloads with that platform's CycloneDX SBOM, so the SBOM is tied to the
+exact files it describes.
+
+The signature comes from [Sigstore](https://www.sigstore.dev/) with a
+certificate that lives a few minutes and is issued for this workflow run
+only, so there is no signing key to keep. GitHub stores the attestations
+with the repository (they show under **Actions → Attestations**), and
+Sigstore's public transparency log records each signing.
+
+The `attest` job is the only one that can ask for the signing token
+(`id-token: write`) and store attestations (`attestations: write`). It
+builds nothing and runs no project code. It also writes `SHA256SUMS.txt`,
+so the sums file is attested like the rest. Before the draft is made, it
+checks every file with `gh attestation verify`, the same way users are
+told to, and the release stops if any check fails.
+
+No repository setting is needed. Artifact attestations work in public
+repositories on every GitHub plan; if this repository were made private
+on a personal plan, the `attest` job would fail and so would the release.
+Tagging the same version again (after deleting a broken draft) signs new
+attestations; the old ones stay, which does no harm, since each one only
+vouches for a file with its exact SHA-256.
+
+### Checking a download
+
+With the [GitHub CLI](https://cli.github.com), signed in with
+`gh auth login`:
+
+```sh
+gh attestation verify worthly-v1.3.0-linux-x64.tar.gz \
+  --repo RajasJoshi/Worthly \
+  --signer-workflow RajasJoshi/Worthly/.github/workflows/release.yml \
+  --source-ref refs/tags/v1.3.0
+```
+
+`--source-ref` is optional; with it, the check also fails for a file built
+from another tag. To see the SBOM attached to a download, add
+`--predicate-type https://cyclonedx.org/bom --format json --jq
+'.[0].verificationResult.statement.predicate'`.
+
+To check without reaching GitHub each time, save the attestations once
+with `gh attestation download <file> --repo RajasJoshi/Worthly`, then pass
+the saved `.jsonl` file to `gh attestation verify` with `--bundle`.
+
+Releases before 1.3.0 have no attestations; check those against
+`SHA256SUMS.txt` on the release page. The in-app updater doesn't read
+attestations: on Android it checks the download against `SHA256SUMS.txt`,
+and Android checks the app's signature.
 
 ## Before the first public release
 

@@ -16,6 +16,10 @@ be made public, with credit if you want it.
 
 ## What the project checks
 
+- From 1.3.0, every file on a release has a signed build provenance
+  attestation from the Release workflow, and each platform's downloads are
+  linked to their SBOM the same way. You can check a download with
+  `gh attestation verify`; see [Checking a download](README.md#checking-a-download).
 - Every release includes an SBOM (CycloneDX and SPDX) for each platform,
   the list of what that download is built from, so you can check it against
   your own vulnerability feeds. See [docs/RELEASING.md](docs/RELEASING.md).
