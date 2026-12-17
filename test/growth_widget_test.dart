@@ -100,7 +100,14 @@ void main() {
     expect(find.text('Growth by type'), findsOneWidget);
     expect(find.text('From 1 Sep 2026 to 1 Nov 2026, in USD.'), findsOneWidget);
     // Net worth went from −$2,920 to −$2,700: no percentage of a negative.
-    expect(find.text(r'+$220'), findsOneWidget);
+    // Year by year shows the same change for 2026, so look in this section.
+    expect(
+      find.descendant(
+        of: find.byType(GrowthByTypeSection),
+        matching: find.text(r'+$220'),
+      ),
+      findsOneWidget,
+    );
     // Shares: +$20 in all, +$108 from balances, −$88 from the euro.
     expect(find.text(r'+$20 (+1.9%)'), findsOneWidget);
     expect(find.text(r'+$108'), findsOneWidget);

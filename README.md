@@ -12,6 +12,8 @@ balances (money in, out and market moves) and what came from exchange rates.
   currency
 - Growth by type over 6 months, a year or all entries, with a chart for
   each type and how much came from exchange rates
+- A report for each year: where net worth started and ended, the change
+  and how each type grew
 - A type for each item, such as cash, stocks, retirement or a mortgage,
   plus account types from India, the UK, the US, Canada and Australia
   (fixed deposits, PPF, ISAs, 401(k)s and more)
@@ -92,6 +94,7 @@ Publishing a release, signing and app store notes are in
 | Item types and account types | `lib/src/asset_class.dart` |
 | Totals, change split, breakdown | `lib/src/calc.dart` |
 | Growth by type over a range | `lib/src/growth.dart` |
+| Yearly reports | `lib/src/yearly.dart` |
 | Exchange rates (Frankfurter) | `lib/src/rates.dart` |
 | Update check and install | `lib/src/updates.dart`, `android/.../UpdateInstaller.kt` |
 | Backup files and encryption | `lib/src/backup.dart` |
@@ -110,6 +113,12 @@ type's balance and exchange rate parts add up to its whole change, and the
 types' changes add up to the change in net worth. A debt counts by what it
 did to net worth: paying it down is a rise. Entries still waiting on rates
 are left out, as on the chart.
+
+**Yearly reports.** Each calendar year runs from the last entry before it to
+its own last entry, so one year ends where the next starts and the years add
+up to the change over all your entries. The first year starts at your first
+entry. A year without entries is left out, and the next one runs from the
+last entry before the gap. Within a year, growth by type works as above.
 
 **Types.** Every item has one broad type (cash and bank, stocks and funds,
 bonds, retirement, property, vehicles, crypto, gold and metals, other

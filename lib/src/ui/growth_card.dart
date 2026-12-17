@@ -91,28 +91,6 @@ class _GrowthBody extends StatelessWidget {
         (g.owned.isNotEmpty ? g.owned.first : g.owed.first);
     final muted = TextStyle(color: c.muted, fontSize: 13);
 
-    Widget group(String title, List<TypeGrowth> rows) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: muted.copyWith(fontWeight: FontWeight.w600),
-            ),
-          ),
-        ),
-        for (final r in rows)
-          _GrowthRow(
-            row: r,
-            selected: r.type == shown.type,
-            onTap: () => onPick(r.type),
-          ),
-      ],
-    );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -140,7 +118,7 @@ class _GrowthBody extends StatelessWidget {
                   ),
                 ],
               ),
-              _SplitLine(balances: g.net.balances, rates: g.net.rates),
+              SplitLine(balances: g.net.balances, rates: g.net.rates),
             ],
           ),
         ),
@@ -162,6 +140,58 @@ class _GrowthBody extends StatelessWidget {
         const SizedBox(height: 4),
         Text('Tap a type to chart it.', style: muted),
         const Divider(height: 28),
+        TypeGrowthList(growth: g, selected: shown.type, onPick: onPick),
+      ],
+    );
+  }
+}
+
+/// Each type's growth: what you own, then what you owe. With [onPick],
+/// each row is a button that picks its type, and the [selected] one is
+/// highlighted.
+class TypeGrowthList extends StatelessWidget {
+  const TypeGrowthList({
+    super.key,
+    required this.growth,
+    this.selected,
+    this.onPick,
+  });
+
+  final GrowthByType growth;
+  final AssetClass? selected;
+  final ValueChanged<AssetClass>? onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = growth;
+    final muted = TextStyle(color: context.colors.muted, fontSize: 13);
+    final pick = onPick;
+
+    Widget group(String title, List<TypeGrowth> rows) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: muted.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ),
+        for (final r in rows)
+          _GrowthRow(
+            row: r,
+            selected: r.type == selected,
+            onTap: pick == null ? null : () => pick(r.type),
+          ),
+      ],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         if (g.owned.isNotEmpty) group('You own', g.owned),
         if (g.owned.isNotEmpty && g.owed.isNotEmpty) const Divider(height: 24),
         if (g.owed.isNotEmpty) ...[
@@ -177,8 +207,9 @@ class _GrowthBody extends StatelessWidget {
   }
 }
 
-/// One type: its total now, what it did to net worth over the range and,
-/// when exchange rates moved it, how much of that came from each.
+/// One type: its total at the end, what it did to net worth over the
+/// range and, when exchange rates moved it, how much of that came from
+/// each. A button that charts the type when [onTap] is given.
 class _GrowthRow extends StatelessWidget {
   const _GrowthRow({
     required this.row,
@@ -188,7 +219,7 @@ class _GrowthRow extends StatelessWidget {
 
   final TypeGrowth row;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -196,6 +227,32 @@ class _GrowthRow extends StatelessWidget {
     final c = context.colors;
     // Nothing here has a fixed width, so text can wrap and grow with the
     // user's text size.
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  row.type.label,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              const SizedBox(width: 12),
+              AmountText(fmt.total(row.end), textAlign: TextAlign.right),
+            ],
+          ),
+          const SizedBox(height: 2),
+          ChangeText(row.change, base: row.owed ? null : row.start),
+          SplitLine(balances: row.balances, rates: row.rates),
+        ],
+      ),
+    );
+    final tap = onTap;
+    if (tap == null) return MergeSemantics(child: content);
     return MergeSemantics(
       child: Semantics(
         button: true,
@@ -206,34 +263,8 @@ class _GrowthRow extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           child: InkWell(
             borderRadius: BorderRadius.circular(8),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          row.type.label,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      AmountText(
-                        fmt.total(row.end),
-                        textAlign: TextAlign.right,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  ChangeText(row.change, base: row.owed ? null : row.start),
-                  _SplitLine(balances: row.balances, rates: row.rates),
-                ],
-              ),
-            ),
+            onTap: tap,
+            child: content,
           ),
         ),
       ),
@@ -243,8 +274,8 @@ class _GrowthRow extends StatelessWidget {
 
 /// "+$100 from balances · +$20 from exchange rates". Left out when
 /// exchange rates moved nothing, as the whole change is then the balances.
-class _SplitLine extends StatelessWidget {
-  const _SplitLine({required this.balances, required this.rates});
+class SplitLine extends StatelessWidget {
+  const SplitLine({super.key, required this.balances, required this.rates});
   final double balances;
   final double rates;
 

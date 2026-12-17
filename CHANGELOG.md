@@ -6,12 +6,22 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+<<<<<<< HEAD
 ### Security
 
 - Every file on a GitHub release comes with a signed build provenance
   attestation, which says which repository, workflow, tag and commit built
   it, and each platform's downloads are linked to their SBOM the same way.
   Check a download with `gh attestation verify`, as the README describes.
+=======
+### Added
+
+- A report for each year, from Year by year on the Breakdown screen:
+  where net worth started and ended, how it changed (also as a
+  percentage, and split into balances and exchange rates), a chart of
+  the year and how each type grew. Each year starts where the one before
+  it ended, so the years add up; the first starts at your first entry.
+>>>>>>> Add yearly reports to the changelog
 
 ## 1.2.0
 
