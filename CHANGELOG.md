@@ -36,6 +36,27 @@ uses [Semantic Versioning](https://semver.org/).
   amount.
 - Backups include the goal and the reminder choice. Versions before 1.3
   ignore the goal and keep a monthly reminder for any choice but off.
+- Each entry can record the money added since the entry before: new money
+  you put in, such as savings from your pay, or money you took out as a
+  negative amount, in any currency. It's optional, and entries without it
+  work as before.
+- Breakdown shows saving and growth over 6 months, a year or all entries,
+  once some entry has money added: how much you saved per month on
+  average, how much of the change in net worth was money added and how
+  much was growth (markets, interest, fees and exchange rates), and growth
+  as a percentage leaving money added out. Worthly doesn't know your
+  income, so saving isn't shown as a share of it. When only some changes
+  in the range have money added, the section says how many it covers.
+- The entry screen shows how much of the change since the previous entry
+  was money added and how much was growth.
+- The list of entries shows money added with each entry, and spreadsheet
+  export adds Money added and Money added currency columns once some entry
+  has it. Import reads them back, and you can match them to any column.
+
+### Changed
+
+- Files saved with money added still open in Worthly 1.2, but 1.2 drops
+  the money added if it saves the file.
 
 ### Security
 
