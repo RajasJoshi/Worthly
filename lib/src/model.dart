@@ -187,6 +187,41 @@ class Rates {
   );
 }
 
+/// New money put in, or taken out, between the previous entry and this
+/// one, such as savings from pay moved into accounts. It is what lets
+/// Worthly tell saving apart from growth: the rest of the change in net
+/// worth came from markets, interest and exchange rates.
+class MoneyAdded {
+  const MoneyAdded(this.amount, this.currency);
+
+  /// Negative when more was taken out than put in.
+  final double amount;
+
+  /// ISO 4217 code, such as `INR`.
+  final String currency;
+
+  Map<String, dynamic> toJson() => {'amount': amount, 'currency': currency};
+
+  /// Null when [j] isn't money added as Worthly writes it, so an odd value
+  /// never stops the rest of the file from being read.
+  static MoneyAdded? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final amount = j['amount'];
+    final currency = j['currency'];
+    if (amount is! num || currency is! String || currency.isEmpty) return null;
+    return MoneyAdded(amount.toDouble(), currency);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is MoneyAdded &&
+      other.amount == amount &&
+      other.currency == currency;
+
+  @override
+  int get hashCode => Object.hash(amount, currency);
+}
+
 /// Everything recorded for one date.
 class Entry {
   Entry({
@@ -194,12 +229,18 @@ class Entry {
     required DateTime date,
     required this.rates,
     required this.items,
+    this.added,
   }) : date = dateOnly(date);
 
   final String id;
   final DateTime date;
   final Rates rates;
   final List<Item> items;
+
+  /// Money put in or taken out since the previous entry, if the user
+  /// recorded it. Null for entries where it wasn't recorded, which are
+  /// shown as before.
+  final MoneyAdded? added;
 
   /// Currencies used by this entry's items.
   Set<String> get currencies => {for (final i in items) i.currency};
@@ -210,18 +251,30 @@ class Entry {
       if (!rates.has(c)) c,
   };
 
-  Entry copyWith({DateTime? date, Rates? rates, List<Item>? items}) => Entry(
+  /// Keeps the money added unless [added] is given, or [clearAdded] is
+  /// true.
+  Entry copyWith({
+    DateTime? date,
+    Rates? rates,
+    List<Item>? items,
+    MoneyAdded? added,
+    bool clearAdded = false,
+  }) => Entry(
     id: id,
     date: date ?? this.date,
     rates: rates ?? this.rates,
     items: items ?? this.items,
+    added: clearAdded ? null : added ?? this.added,
   );
 
+  /// `added` is left out when it wasn't recorded, so files without it stay
+  /// as they were. Worthly 1.2 and earlier read such a file and ignore it.
   Map<String, dynamic> toJson() => {
     'id': id,
     'date': formatIsoDate(date),
     'rates': rates.toJson(),
     'items': [for (final i in items) i.toJson()],
+    if (added != null) 'added': added!.toJson(),
   };
 
   factory Entry.fromJson(Map<String, dynamic> j) => Entry(
@@ -232,6 +285,7 @@ class Entry {
       for (final i in j['items'] as List)
         Item.fromJson(i as Map<String, dynamic>),
     ],
+    added: MoneyAdded.fromJson(j['added']),
   );
 }
 
@@ -411,7 +465,8 @@ class AppData {
     // infinity. Such data could never be saved again, so refuse it now.
     for (final e in data.entries) {
       if (!e.items.every((i) => i.value.isFinite) ||
-          !e.rates.values.values.every((r) => r.isFinite)) {
+          !e.rates.values.values.every((r) => r.isFinite) ||
+          !(e.added?.amount.isFinite ?? true)) {
         throw const FormatException(
           'This file has a number that is too large.',
         );

@@ -206,6 +206,92 @@ void main() {
     expect(AssetClass.debts.every((t) => t.owed), isTrue);
   });
 
+  test('money added survives a JSON round trip and is left out when unset', () {
+    final withAdded = entry(DateTime(2026, 3, 1), const [
+      Item(name: 'Cash', currency: 'INR', value: 10),
+    ], added: const MoneyAdded(-2500.5, 'INR'));
+    final json =
+        jsonDecode(jsonEncode(withAdded.toJson())) as Map<String, dynamic>;
+    expect(json['added'], {'amount': -2500.5, 'currency': 'INR'});
+    final back = Entry.fromJson(json);
+    expect(back.added, const MoneyAdded(-2500.5, 'INR'));
+
+    final without = entry(DateTime(2026, 3, 1), const []);
+    expect(without.toJson().containsKey('added'), isFalse);
+    expect(Entry.fromJson(without.toJson()).added, isNull);
+  });
+
+  test('a file from 1.2, without money added, reads as before', () {
+    final back = AppData.fromJson({
+      'format': 'worthly',
+      'version': 1,
+      'settings': {'homeCurrency': 'USD'},
+      'entries': [
+        {
+          'id': 'a',
+          'date': '2026-01-01',
+          'rates': {'base': 'USD'},
+          'items': [
+            {'name': 'Cash', 'currency': 'USD', 'value': 5, 'type': 'cash'},
+          ],
+        },
+      ],
+    });
+    expect(back.entries.single.added, isNull);
+    expect(back.entries.single.items.single.value, 5);
+  });
+
+  test('odd money added is ignored, and the rest of the entry kept', () {
+    for (final odd in <Object?>[
+      'lots',
+      5,
+      <String, Object?>{'amount': '5', 'currency': 'USD'},
+      <String, Object?>{'amount': 5},
+      <String, Object?>{'amount': 5, 'currency': ''},
+    ]) {
+      final e = Entry.fromJson({
+        'id': 'a',
+        'date': '2026-01-01',
+        'rates': {'base': 'USD'},
+        'items': const <Object>[],
+        'added': odd,
+      });
+      expect(e.added, isNull, reason: '$odd');
+    }
+  });
+
+  test('money added too large to save again is refused', () {
+    expect(
+      () => AppData.fromJson({
+        'version': 1,
+        'entries': [
+          {
+            'id': 'a',
+            'date': '2026-01-01',
+            'rates': {'base': 'USD'},
+            'items': const <Object>[],
+            'added': {'amount': double.infinity, 'currency': 'USD'},
+          },
+        ],
+      }),
+      throwsFormatException,
+    );
+  });
+
+  test('copyWith keeps money added unless told otherwise', () {
+    final e = entry(
+      DateTime(2026, 3, 1),
+      const [],
+      added: const MoneyAdded(100, 'USD'),
+    );
+    expect(e.copyWith(rates: usdBase(eur: 1.2)).added, e.added);
+    expect(
+      e.copyWith(added: const MoneyAdded(5, 'EUR')).added,
+      const MoneyAdded(5, 'EUR'),
+    );
+    expect(e.copyWith(clearAdded: true).added, isNull);
+  });
+
   test('rejects files from a newer version', () {
     expect(
       () => AppData.fromJson({'format': 'worthly', 'version': 99}),

@@ -99,9 +99,16 @@ AppState makeState({
 Rates usdBase({double eur = 1.08, double inr = 1 / 92}) =>
     Rates(base: 'USD', values: {'EUR': eur, 'INR': inr, 'GBP': 1.25});
 
-Entry entry(DateTime d, List<Item> items, {Rates? rates, String? id}) => Entry(
+Entry entry(
+  DateTime d,
+  List<Item> items, {
+  Rates? rates,
+  String? id,
+  MoneyAdded? added,
+}) => Entry(
   id: id ?? 'e${d.millisecondsSinceEpoch}',
   date: d,
   rates: rates ?? usdBase(),
   items: items,
+  added: added,
 );
