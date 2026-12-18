@@ -7,6 +7,7 @@ import '../calc.dart';
 import '../model.dart';
 import '../money.dart';
 import '../projection.dart';
+import '../savings.dart';
 import 'chart.dart';
 import 'entry_page.dart';
 import 'flows.dart';
@@ -436,6 +437,8 @@ class EntryTable extends StatelessWidget {
     final fmt = Fmt(state);
     final c = context.colors;
     final rows = _rows(state.entries, state.view);
+    // The column shows only once some entry has money added.
+    final added = anyMoneyAdded(state.entries);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(
@@ -446,11 +449,13 @@ class EntryTable extends StatelessWidget {
               minWidth: box.maxWidth < 600 ? 600 : box.maxWidth,
             ),
             child: DataTable(
-              columns: const [
-                DataColumn(label: Text('Date')),
-                DataColumn(label: Text('Net worth'), numeric: true),
-                DataColumn(label: Text('Change'), numeric: true),
-                DataColumn(label: Text('')),
+              columns: [
+                const DataColumn(label: Text('Date')),
+                const DataColumn(label: Text('Net worth'), numeric: true),
+                const DataColumn(label: Text('Change'), numeric: true),
+                if (added)
+                  const DataColumn(label: Text('Money added'), numeric: true),
+                const DataColumn(label: Text('')),
               ],
               rows: [
                 for (final r in rows)
@@ -470,6 +475,11 @@ class EntryTable extends StatelessWidget {
                             ? const Text('–')
                             : ChangeText(r.change!, base: r.base),
                       ),
+                      if (added)
+                        DataCell(switch (addedIn(r.entry, state.view)) {
+                          final v? => AmountText(fmt.total(v, signed: true)),
+                          null => const Text('–'),
+                        }),
                       DataCell(
                         TextButton(
                           onPressed: () => openEntry(context, entry: r.entry),
@@ -508,6 +518,7 @@ class HistoryPage extends StatelessWidget {
         itemBuilder: (context, i) {
           final r = rows[i];
           final n = r.entry.items.length;
+          final added = addedIn(r.entry, state.view);
           return MergeSemantics(
             child: Semantics(
               button: true,
@@ -515,8 +526,12 @@ class HistoryPage extends StatelessWidget {
                 onTap: () => openEntry(context, entry: r.entry),
                 child: AmountRow(
                   title: Text(formatDate(r.entry.date)),
-                  subtitle: Text(
-                    '$n ${n == 1 ? 'item' : 'items'}',
+                  subtitle: AmountText(
+                    [
+                      '$n ${n == 1 ? 'item' : 'items'}',
+                      if (added != null)
+                        '${fmt.total(added, signed: true)} added',
+                    ].join(' · '),
                     style: TextStyle(color: c.muted),
                   ),
                   amount: AmountText(

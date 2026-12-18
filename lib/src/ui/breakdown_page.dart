@@ -7,6 +7,7 @@ import '../calc.dart';
 import '../currencies.dart';
 import '../money.dart';
 import 'growth_card.dart';
+import 'savings_card.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'yearly_page.dart';
@@ -49,6 +50,7 @@ class BreakdownPage extends StatelessWidget {
                 const SectionTitle('By type'),
                 _TypeCard(breakdown: b),
                 const GrowthByTypeSection(),
+                const SavingsSection(),
                 const YearsSection(),
                 const SectionTitle('Net in each currency'),
                 Card(
