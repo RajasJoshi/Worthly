@@ -48,6 +48,7 @@ AppData largeSample() => AppData(
       ],
       rates: usdBase(eur: 1.10),
       id: 'b',
+      added: const MoneyAdded(-1250000, 'INR'),
     ),
   ],
 );

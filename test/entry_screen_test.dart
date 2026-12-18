@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:worthly/src/model.dart';
 import 'package:worthly/src/money.dart';
 import 'package:worthly/src/ui/entry_page.dart';
 
@@ -25,9 +26,10 @@ void main() {
     ) async {
       final state = await pumpApp(tester, data: sample(), size: phone);
       await openNewEntry(tester);
-      // The items of the last entry, each with its value in a field.
+      // The items of the last entry, each with its value in a field, and
+      // the money added under them.
       final fields = find.byType(TextField);
-      expect(fields, findsNWidgets(3));
+      expect(fields, findsNWidgets(4));
       expect(find.text(r'was $1,100'), findsOneWidget);
 
       await tester.enterText(fields.at(0), '1210');
@@ -327,6 +329,149 @@ void main() {
         n = p;
       }
       expect(live, isTrue);
+      semantics.dispose();
+    });
+  });
+
+  group('money added', () {
+    Finder addedField() => find.widgetWithText(TextField, 'Optional');
+
+    Future<void> save(WidgetTester tester, String label) async {
+      await tester.ensureVisible(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('splits the change into money added and growth', (
+      tester,
+    ) async {
+      final state = await pumpApp(tester, data: sample());
+      await openNewEntry(tester);
+      expect(find.text('Money added'), findsWidgets);
+      await tester.enterText(addedField(), '300');
+      await tester.pumpAndSettle();
+      // Net worth went from $2,000 to $1,980 at the new rates, so with
+      // $300 added, growth was −$320, on $2,000 plus half of $300.
+      expect(find.text(r'+$300'), findsOneWidget);
+      expect(find.text('· Growth'), findsOneWidget);
+      expect(
+        find.text('$minus\$320 (${formatPercent(-320 / 2150 * 100)})'),
+        findsOneWidget,
+      );
+      await save(tester, 'Save entry');
+      expect(state.entries.last.added, const MoneyAdded(300, 'USD'));
+    });
+
+    testWidgets('money taken out is typed with a minus sign on phones', (
+      tester,
+    ) async {
+      final state = await pumpApp(tester, data: sample(), size: phone);
+      await openNewEntry(tester);
+      await tester.ensureVisible(addedField());
+      await tester.enterText(addedField(), '-2000');
+      await tester.pumpAndSettle();
+      await save(tester, 'Save entry');
+      expect(state.entries.last.added, const MoneyAdded(-2000, 'USD'));
+    });
+
+    testWidgets('a currency can be picked for it', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final state = await pumpApp(tester, data: sample());
+      await openNewEntry(tester);
+      await tester.enterText(addedField(), '100');
+      final currency = find.bySemanticsLabel(
+        RegExp('^Currency of money added'),
+      );
+      await tester.ensureVisible(currency);
+      await tester.pumpAndSettle();
+      await tester.tap(currency);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('EUR').last);
+      await tester.pumpAndSettle();
+      await save(tester, 'Save entry');
+      expect(state.entries.last.added, const MoneyAdded(100, 'EUR'));
+      semantics.dispose();
+    });
+
+    testWidgets('left empty, the entry has none and shows nothing new', (
+      tester,
+    ) async {
+      final state = await pumpApp(tester, data: sample());
+      await openNewEntry(tester);
+      expect(find.text('· Growth'), findsNothing);
+      await save(tester, 'Save entry');
+      expect(state.entries.last.added, isNull);
+      expect(state.entries.last.toJson().containsKey('added'), isFalse);
+    });
+
+    testWidgets('something that isn\'t a number is not saved', (tester) async {
+      final state = await pumpApp(tester, data: sample());
+      await openNewEntry(tester);
+      await tester.enterText(addedField(), '5-3');
+      await tester.pumpAndSettle();
+      await save(tester, 'Save entry');
+      expect(find.textContaining('Enter the money added'), findsOneWidget);
+      expect(state.entries, hasLength(2));
+    });
+
+    testWidgets('editing shows it, and clearing it removes it', (tester) async {
+      final data = sample();
+      final withAdded = AppData(
+        settings: data.settings,
+        entries: [
+          data.entries.first,
+          data.entries.last.copyWith(added: const MoneyAdded(250, 'EUR')),
+        ],
+      );
+      final state = await pumpApp(tester, data: withAdded);
+      await editFirstEntry(tester);
+      await tester.pumpAndSettle();
+      final field = tester.widget<TextField>(addedField());
+      expect(field.controller!.text, '250');
+      await tester.enterText(addedField(), '');
+      await tester.pumpAndSettle();
+      await save(tester, 'Save changes');
+      expect(state.entries.last.added, isNull);
+    });
+
+    testWidgets('the first entry has no money added field', (tester) async {
+      await pumpApp(tester, data: sample());
+      // The oldest entry is the last row of the table.
+      await tester.ensureVisible(find.text('Edit').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Edit entry'), findsOneWidget);
+      expect(addedField(), findsNothing);
+      expect(find.text('Money added'), findsNothing);
+    });
+
+    testWidgets('typing it counts as a change', (tester) async {
+      await pumpApp(tester, data: sample());
+      await openNewEntry(tester);
+      await tester.enterText(addedField(), '10');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard this entry?'), findsOneWidget);
+    });
+
+    testWidgets('hidden amounts hide it, and it has a spoken name', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pumpApp(tester, data: sample());
+      await openNewEntry(tester);
+      await tester.enterText(addedField(), '300');
+      await tester.tap(find.byTooltip('Hide amounts'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(addedField()).obscureText, isTrue);
+      expect(find.text(r'+$300'), findsNothing);
+      expect(
+        find.bySemanticsLabel('Money added since 1 Nov 2026'),
+        findsOneWidget,
+      );
       semantics.dispose();
     });
   });
