@@ -6,13 +6,15 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## 1.3.0
+
 ### Added
 
 - A report for each year, from Year by year on the Breakdown screen:
   where net worth started and ended, how it changed (also as a
-  percentage, and split into balances and exchange rates), a chart of
-  the year and how each type grew. Each year starts where the one before
-  it ended, so the years add up; the first starts at your first entry.
+  percentage, and split into balances and exchange rates), a chart of the
+  year and how each type grew. Each year starts where the one before it
+  ended, so the years add up; the first starts at your first entry.
 - The net worth chart on the Log shows where net worth is heading if its
   trend holds, as a dashed line, with a line under the chart such as "If
   the trend holds: about ₹36,50,000 by 2 Nov 2027". The trend is the
@@ -27,15 +29,6 @@ uses [Semantic Versioning](https://semver.org/).
   The Log shows how far along you are, how much is left and, with a date,
   about how much to add each month. Set it in Settings or from the Log.
   Hidden amounts hide it too.
-- The reminder to log your balances can now come every week, every month
-  or every 3 months after your last entry, or be off. On Android it also
-  comes as a notification at 10 AM on the day it is due, even after a
-  restart. Android 13 and later need you to allow notifications: choose a
-  reminder in Settings, or tap Allow next to it. On Windows, macOS and
-  Linux it shows in the app as before. The notification never shows an
-  amount.
-- Backups include the goal and the reminder choice. Versions before 1.3
-  ignore the goal and keep a monthly reminder for any choice but off.
 - Each entry can record the money added since the entry before: new money
   you put in, such as savings from your pay, or money you took out as a
   negative amount, in any currency. It's optional, and entries without it
@@ -52,11 +45,24 @@ uses [Semantic Versioning](https://semver.org/).
 - The list of entries shows money added with each entry, and spreadsheet
   export adds Money added and Money added currency columns once some entry
   has it. Import reads them back, and you can match them to any column.
+- Backups include the goal, the reminder choice and money added.
 
 ### Changed
 
-- Files saved with money added still open in Worthly 1.2, but 1.2 drops
-  the money added if it saves the file.
+- The reminder to log your balances can now come every week, every month
+  or every 3 months after your last entry, or be off. On Android it also
+  comes as a notification at 10 AM on the day it is due, even after a
+  restart. Android 13 and later need you to allow notifications: choose a
+  reminder in Settings, or tap Allow next to it. On Windows, macOS and
+  Linux it shows in the app as before. The notification never shows an
+  amount.
+- For the reminder, the Android app asks for permission to show
+  notifications, and starts briefly after the phone restarts or Worthly
+  updates, to set the reminder again.
+- Files and backups saved by 1.3 still open in Worthly 1.2, which ignores
+  the goal and money added and keeps a monthly reminder for any choice but
+  off. If 1.2 then saves the file, the goal, the money added and the
+  reminder choice are lost.
 
 ### Security
 
