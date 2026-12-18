@@ -147,9 +147,9 @@ void main() {
             'Import',
             ImportPage(
               table: ImportTable(
-                ['Date', 'Item name', 'Amount', 'Currency code'],
+                ['Date', 'Item name', 'Amount', 'Currency code', 'Money added'],
                 [
-                  ['2026-01-01', 'Cash', '1', 'INR'],
+                  ['2026-01-01', 'Cash', '1', 'INR', '5000'],
                 ],
               ),
               fileName: 'savings.xlsx',

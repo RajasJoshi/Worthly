@@ -34,14 +34,13 @@ Uint8List csvBytes(AppData data) {
   final t = exportTable(data);
   final b = StringBuffer()..write('${t.headers.map(_cell).join(',')}\r\n');
   for (final row in t.rows) {
-    final last = row.length - 1;
     b.write(
       [
         for (var i = 0; i < row.length; i++)
           switch (row[i]) {
             final DateTime d => formatIsoDate(d),
             // The value in the home currency, in cents.
-            final double v when i == last => v.toStringAsFixed(2),
+            final double v when i == t.centsColumn => v.toStringAsFixed(2),
             final double v => plainNumber(v),
             final String s => _cell(s),
             _ => '',

@@ -1,10 +1,14 @@
 // Copyright 2026 The Worthly authors.
 // SPDX-License-Identifier: Apache-2.0
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:worthly/src/import.dart';
 import 'package:worthly/src/model.dart';
 import 'package:worthly/src/money.dart';
+import 'package:worthly/src/ui/import_page.dart';
 import 'package:worthly/src/ui/savings_card.dart';
 import 'package:worthly/src/ui/theme.dart';
 import 'package:worthly/src/ui/widgets.dart';
@@ -191,5 +195,65 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Saving per month'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('import reads money added from its column', (tester) async {
+    final state = await pumpApp(tester, data: savingsSample());
+    final nav = Navigator.of(tester.element(find.byType(Scaffold).first));
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => ImportPage(
+            table: ImportTable(
+              ['Date', 'Item', 'Value', 'Money added', 'Money added currency'],
+              [
+                ['2026-11-01', 'Cash', '7000', '1500', 'USD'],
+                ['2026-11-01', 'Fund', '11000', '', ''],
+                ['2026-12-01', 'Cash', '7100', '', ''],
+              ],
+            ),
+            fileName: 'sheet.csv',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The field's label, and the column it was matched to.
+    expect(find.text('Money added currency'), findsNWidgets(2));
+    expect(find.text('One entry has money added.'), findsOneWidget);
+    await tester.ensureVisible(find.text('Import 3 rows'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Import 3 rows'));
+    await tester.pumpAndSettle();
+    expect(state.entries.length, 6);
+    final added = {for (final e in state.entries) e.date: e.added};
+    expect(added[DateTime(2026, 11, 1)], const MoneyAdded(1500, 'USD'));
+    expect(added[DateTime(2026, 12, 1)], isNull);
+  });
+
+  testWidgets('import asks for money added only when it is in the file', (
+    tester,
+  ) async {
+    await pumpApp(tester, data: savingsSample());
+    final nav = Navigator.of(tester.element(find.byType(Scaffold).first));
+    unawaited(
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => ImportPage(
+            table: ImportTable(
+              ['Date', 'Item', 'Value'],
+              [
+                ['2026-11-01', 'Cash', '7000'],
+              ],
+            ),
+            fileName: 'sheet.csv',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Money added'), findsOneWidget);
+    expect(find.text('Money added currency'), findsNothing);
+    expect(find.textContaining('has money added'), findsNothing);
   });
 }

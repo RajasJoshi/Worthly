@@ -451,4 +451,160 @@ void main() {
     final types = [for (final r in checkImport(t, m).rows) r.item.type];
     expect(types, [AssetClass.otherAsset, AssetClass.otherDebt]);
   });
+
+  group('money added', () {
+    AppData sample() => AppData(
+      settings: const Settings(homeCurrency: 'USD'),
+      entries: [
+        entry(DateTime(2026, 1, 1), const [
+          Item(name: 'Cash', currency: 'USD', value: 100),
+        ]),
+        entry(DateTime(2026, 2, 1), const [
+          Item(name: 'Cash', currency: 'USD', value: 300),
+          Item(name: 'Card', currency: 'USD', value: 50, owed: true),
+        ], added: const MoneyAdded(150.125, 'USD')),
+        entry(DateTime(2026, 3, 1), const [
+          Item(name: 'Cash', currency: 'EUR', value: 200),
+        ], added: const MoneyAdded(-2000, 'INR')),
+      ],
+    );
+
+    test('exports leave the columns out until some entry has it', () {
+      final data = exportSample();
+      expect(exportTable(data).headers.length, 8);
+      final csv = utf8.decode(csvBytes(data)).split('\r\n').first;
+      expect(csv, endsWith('I owe this,Value in USD'));
+    });
+
+    test('exports put it on each entry\'s first row', () {
+      final t = exportTable(sample());
+      expect(t.headers.sublist(7), [
+        'Value in USD',
+        'Money added',
+        'Money added currency',
+      ]);
+      expect(
+        [for (final r in t.rows) r.sublist(8)],
+        [
+          [null, null],
+          [150.125, 'USD'],
+          [null, null],
+          [-2000.0, 'INR'],
+        ],
+      );
+      // The value in USD still has two decimals; money added keeps every
+      // digit.
+      final lines = utf8.decode(csvBytes(sample())).split('\r\n');
+      expect(lines[2], endsWith(',300,no,300.00,150.125,USD'));
+      expect(lines[3], endsWith(',50,yes,50.00,,'));
+      expect(lines[4], contains(',200,no,'));
+      expect(lines[4], endsWith(',-2000,INR'));
+    });
+
+    for (final (name, bytes) in [
+      ('export.csv', csvBytes),
+      ('export.xlsx', xlsxBytes),
+    ]) {
+      test('$name imports back with its money added', () {
+        final data = sample();
+        final t = readTable(name, bytes(data));
+        final m = guessMapping(
+          t.headers,
+          homeCurrency: 'USD',
+          today: DateTime(2026, 12, 14),
+        );
+        expect(
+          [m.date, m.name, m.currency, m.value, m.added, m.addedCurrency],
+          [0, 1, 4, 5, 8, 9],
+        );
+        final check = checkImport(t, m);
+        expect(
+          [for (final r in check.rows) r.item],
+          [for (final e in data.entries) ...e.items],
+        );
+        expect(check.datesWithAdded, {
+          DateTime(2026, 2, 1),
+          DateTime(2026, 3, 1),
+        });
+        final entries = entriesFromImport(check, 'USD');
+        expect(
+          [for (final e in entries) e.added],
+          [
+            null,
+            const MoneyAdded(150.125, 'USD'),
+            const MoneyAdded(-2000, 'INR'),
+          ],
+        );
+      });
+    }
+
+    test('xlsx export writes money added as numbers', () {
+      final rows = readXlsx(xlsxBytes(sample()));
+      expect(rows[2].sublist(8), ['150.125', 'USD']);
+      expect(rows[4].sublist(8), ['-2000', 'INR']);
+    });
+
+    test('a heading like "Date added" is not money added', () {
+      final m = guessMapping(
+        ['Date added', 'Name', 'Amount'],
+        homeCurrency: 'USD',
+        today: DateTime(2026, 12, 14),
+      );
+      expect(m.added, -1);
+      expect(m.date, 0);
+    });
+
+    test('any row of a date can give it, in the currency chosen', () {
+      final t = ImportTable(
+        ['Date', 'Item', 'Value', 'Saved'],
+        [
+          ['2026-01-01', 'Cash', '100', ''],
+          ['2026-01-01', 'Fund', '900', '(250)'],
+          ['2026-01-01', 'Gold', '10', '999'],
+          ['2026-02-01', 'Cash', '200', 'lots'],
+        ],
+      );
+      final m = guessMapping(
+        t.headers,
+        homeCurrency: 'GBP',
+        today: DateTime(2026, 12, 14),
+      ).copyWith(added: 3, fixedAddedCurrency: 'EUR');
+      final entries = entriesFromImport(checkImport(t, m), 'GBP');
+      // The first row that gives it counts; a value that isn't a number
+      // is left out, and its row still imports.
+      expect(
+        [for (final e in entries) e.added],
+        [const MoneyAdded(-250, 'EUR'), null],
+      );
+      expect(entries[1].items.single.name, 'Cash');
+      // Without a currency of its own it follows the values' currency.
+      final plain = guessMapping(
+        t.headers,
+        homeCurrency: 'GBP',
+        today: DateTime(2026, 12, 14),
+      ).copyWith(added: 3);
+      expect(
+        entriesFromImport(checkImport(t, plain), 'GBP').first.added,
+        const MoneyAdded(-250, 'GBP'),
+      );
+    });
+
+    test('an unknown currency for money added leaves it out', () {
+      final t = ImportTable(
+        ['Date', 'Item', 'Value', 'Money added', 'Added currency'],
+        [
+          ['2026-01-01', 'Cash', '100', '50', 'XYZ'],
+        ],
+      );
+      final m = guessMapping(
+        t.headers,
+        homeCurrency: 'USD',
+        today: DateTime(2026, 12, 14),
+      );
+      expect([m.added, m.addedCurrency], [3, 4]);
+      final rows = checkImport(t, m).rows;
+      expect(rows.single.item.name, 'Cash');
+      expect(rows.single.added, isNull);
+    });
+  });
 }

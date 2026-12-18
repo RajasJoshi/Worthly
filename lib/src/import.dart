@@ -61,6 +61,9 @@ class ImportMapping {
     this.owed = -1,
     this.type = -1,
     this.kind = -1,
+    this.added = -1,
+    this.addedCurrency = -1,
+    this.fixedAddedCurrency,
   });
 
   final int name;
@@ -78,6 +81,15 @@ class ImportMapping {
   /// "Cash ISA".
   final int kind;
 
+  /// The column with the money added since the entry before, on any row
+  /// of that date.
+  final int added;
+
+  /// The column with the currency of [added]. Without it, money added is
+  /// in [fixedAddedCurrency], or else in [fixedCurrency].
+  final int addedCurrency;
+  final String? fixedAddedCurrency;
+
   ImportMapping copyWith({
     int? name,
     int? value,
@@ -88,6 +100,9 @@ class ImportMapping {
     int? owed,
     int? type,
     int? kind,
+    int? added,
+    int? addedCurrency,
+    String? fixedAddedCurrency,
   }) => ImportMapping(
     name: name ?? this.name,
     value: value ?? this.value,
@@ -98,6 +113,9 @@ class ImportMapping {
     owed: owed ?? this.owed,
     type: type ?? this.type,
     kind: kind ?? this.kind,
+    added: added ?? this.added,
+    addedCurrency: addedCurrency ?? this.addedCurrency,
+    fixedAddedCurrency: fixedAddedCurrency ?? this.fixedAddedCurrency,
   );
 }
 
@@ -118,8 +136,21 @@ ImportMapping guessMapping(
     return -1;
   }
 
-  final name = find(['item', 'name', 'account', 'asset', 'description']);
-  final currency = find(['currency', 'ccy', 'cur']);
+  // Only clear names, so that a heading such as "Date added" isn't taken
+  // for money added.
+  final added = find(['money added', 'amount added', 'net contribution']);
+  final addedCurrency = added < 0
+      ? -1
+      : find(['added currency', 'added ccy', 'contribution currency']);
+  final moneyAdded = {added, addedCurrency};
+  final name = find([
+    'item',
+    'name',
+    'account',
+    'asset',
+    'description',
+  ], skip: moneyAdded);
+  final currency = find(['currency', 'ccy', 'cur'], skip: moneyAdded);
   final date = find(['date', 'as of', 'day']);
   final owed = find(['owe', 'debt', 'liabil', 'loan']);
   final kind = find(
@@ -127,7 +158,7 @@ ImportMapping guessMapping(
     skip: {name},
   );
   final type = find(['type', 'class', 'category', 'kind'], skip: {name, kind});
-  var value = find(['value', 'amount', 'balance', 'total']);
+  var value = find(['value', 'amount', 'balance', 'total'], skip: moneyAdded);
   if (value == owed) value = -1;
   return ImportMapping(
     name: name,
@@ -139,6 +170,8 @@ ImportMapping guessMapping(
     owed: owed,
     type: type,
     kind: kind,
+    added: added,
+    addedCurrency: addedCurrency,
   );
 }
 
@@ -156,9 +189,12 @@ bool _truthy(String s) => const {
 }.contains(s.trim().toLowerCase());
 
 class ImportRow {
-  const ImportRow(this.date, this.item);
+  const ImportRow(this.date, this.item, {this.added});
   final DateTime date;
   final Item item;
+
+  /// The money added that this row gives for its date, if any.
+  final MoneyAdded? added;
 }
 
 class ImportCheck {
@@ -174,13 +210,22 @@ class ImportCheck {
   final int skippedExisting;
 
   Set<DateTime> get dates => {for (final r in rows) r.date};
+
+  /// Dates that get money added.
+  Set<DateTime> get datesWithAdded => {
+    for (final r in rows)
+      if (r.added != null) r.date,
+  };
 }
 
 /// Checks each row against [m]. A row needs a name, a number and a known
 /// currency. A negative value, a yes in the owed column or a debt type
 /// (such as "Mortgage") is read as something owed. The account type column
 /// is read first, then the type column; a type the app doesn't recognise
-/// is read as "Other assets" or "Other debts". Dates that
+/// is read as "Other assets" or "Other debts". Money added is read from
+/// any row of a date that has it; one that isn't a number or has an
+/// unknown currency is left out, and the row is imported without it. Dates
+/// that
 /// already have an entry in [existing] are left out, so an import never
 /// changes an entry.
 ImportCheck checkImport(
@@ -215,6 +260,12 @@ ImportCheck checkImport(
     final kind = fromKind?.kind ?? fromType?.kind;
     final named = kind?.type ?? fromKind?.type ?? fromType?.type;
     final fits = named != null && (named.owed || !owed);
+    final addedAmount = m.added < 0 ? null : parseAmount(t.cell(row, m.added));
+    final addedCurrency =
+        (m.addedCurrency < 0
+                ? (m.fixedAddedCurrency ?? m.fixedCurrency ?? '')
+                : t.cell(row, m.addedCurrency))
+            .toUpperCase();
     ok.add(
       ImportRow(
         dateOnly(date),
@@ -225,6 +276,9 @@ ImportCheck checkImport(
           type: fits ? named : AssetClass.fallback(owed: owed),
           kind: fits ? kind : null,
         ),
+        added: addedAmount != null && currencyByCode.containsKey(addedCurrency)
+            ? MoneyAdded(addedAmount, addedCurrency)
+            : null,
       ),
     );
   }
@@ -232,10 +286,13 @@ ImportCheck checkImport(
 }
 
 /// Groups rows into one entry per date, with empty rates (to be fetched).
+/// An entry's money added is the first a row of its date gives.
 List<Entry> entriesFromImport(ImportCheck check, String homeCurrency) {
   final byDate = <DateTime, List<Item>>{};
+  final added = <DateTime, MoneyAdded>{};
   for (final r in check.rows) {
     byDate.putIfAbsent(r.date, () => []).add(r.item);
+    if (r.added case final a?) added.putIfAbsent(r.date, () => a);
   }
   return [
     for (final d in byDate.keys)
@@ -244,6 +301,7 @@ List<Entry> entriesFromImport(ImportCheck check, String homeCurrency) {
         date: d,
         rates: Rates(base: homeCurrency),
         items: byDate[d]!,
+        added: added[d],
       ),
   ];
 }

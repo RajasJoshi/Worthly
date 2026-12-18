@@ -196,9 +196,47 @@ class _ImportPageState extends State<ImportPage> {
               onChanged: (v) => setState(() => m = m.copyWith(kind: v)),
             ),
           ),
+          _field(
+            'Money added',
+            DropdownButtonFormField<int>(
+              isExpanded: true,
+              initialValue: m.added,
+              items: _columns(none: 'Not in file'),
+              onChanged: (v) => setState(() => m = m.copyWith(added: v)),
+            ),
+          ),
+          if (m.added >= 0)
+            _field(
+              'Money added currency',
+              _pair(
+                DropdownButtonFormField<int>(
+                  isExpanded: true,
+                  initialValue: m.addedCurrency,
+                  items: _columns(none: 'Same for all rows'),
+                  onChanged: (v) =>
+                      setState(() => m = m.copyWith(addedCurrency: v)),
+                ),
+                m.addedCurrency < 0
+                    ? SizedBox(
+                        width: 110 * textFactor(context),
+                        child: CurrencyField(
+                          value:
+                              m.fixedAddedCurrency ??
+                              m.fixedCurrency ??
+                              state.home,
+                          dense: true,
+                          onChanged: (v) => setState(
+                            () => m = m.copyWith(fixedAddedCurrency: v),
+                          ),
+                        ),
+                      )
+                    : null,
+              ),
+            ),
           Text(
             'A negative value, yes in the “I owe this” column, or a debt type such as Mortgage is read as something you owe. '
-            'Types are matched by words like Savings, Stocks, Gold or Home loan, and account types by names like FD, PPF, Cash ISA or 401(k). Anything else becomes Other.',
+            'Types are matched by words like Savings, Stocks, Gold or Home loan, and account types by names like FD, PPF, Cash ISA or 401(k). Anything else becomes Other. '
+            'Money added is the new money put in since the entry before, and any row of a date can give it.',
             style: TextStyle(color: c.muted, fontSize: 13),
           ),
           const SizedBox(height: 16),
@@ -217,6 +255,12 @@ class _ImportPageState extends State<ImportPage> {
                       'They make ${check.dates.length} ${check.dates.length == 1 ? 'entry' : 'entries'}, one per date.',
                       style: TextStyle(color: c.muted),
                     ),
+                  if (m.added >= 0 && n > 0)
+                    Text(switch (check.datesWithAdded.length) {
+                      0 => 'None of the entries has money added.',
+                      1 => 'One entry has money added.',
+                      final k => '$k entries have money added.',
+                    }, style: TextStyle(color: c.muted)),
                   if (check.skippedExisting > 0)
                     Text(
                       '${check.skippedExisting} rows are left out because their date already has an entry.',
