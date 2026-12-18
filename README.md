@@ -16,6 +16,8 @@ balances (money in, out and market moves) and what came from exchange rates.
   and how each type grew
 - A projection of where net worth is heading if its trend holds, saying
   how many entries it comes from
+- Optional money added with each entry, to see how much you saved and how
+  much your money grew
 - A type for each item, such as cash, stocks, retirement or a mortgage,
   plus account types from India, the UK, the US, Canada and Australia
   (fixed deposits, PPF, ISAs, 401(k)s and more)
@@ -103,6 +105,7 @@ Publishing a release, signing and app store notes are in
 | Yearly reports | `lib/src/yearly.dart` |
 | Net worth goal and progress | `lib/src/goal.dart` |
 | Reminders to log | `lib/src/reminders.dart`, `android/.../Reminders.kt` |
+| Saving and growth from money added | `lib/src/savings.dart` |
 | Exchange rates (Frankfurter) | `lib/src/rates.dart` |
 | Update check and install | `lib/src/updates.dart`, `android/.../UpdateInstaller.kt` |
 | Backup files and encryption | `lib/src/backup.dart` |
@@ -127,6 +130,20 @@ its own last entry, so one year ends where the next starts and the years add
 up to the change over all your entries. The first year starts at your first
 entry. A year without entries is left out, and the next one runs from the
 last entry before the gap. Within a year, growth by type works as above.
+
+**Saving and growth.** An entry can record the money added since the entry
+before it: new money put in, or taken out as a negative amount. Worthly
+doesn't know your income, so it can't show saving as a share of it. Saving
+per month is the money added, on average, over the changes that have it,
+shown once they cover four weeks or more. Growth is the rest of each
+change: markets, interest, fees and exchange rates. Growth as a percentage
+takes each change's growth against the net worth it started from plus half
+the money added, then compounds them. A change counts only when its entry,
+and any entry still waiting on rates since the one before, has money added;
+otherwise the section says how many it covers. The JSON keeps it as
+`"added": {"amount": 1500, "currency": "USD"}` on the entry, left out when
+there is none. Worthly 1.2 reads these files but drops money added if it
+saves them.
 
 **Types.** Every item has one broad type (cash and bank, stocks and funds,
 bonds, retirement, property, vehicles, crypto, gold and metals, other
