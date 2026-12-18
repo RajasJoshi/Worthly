@@ -157,7 +157,7 @@ Uint8List xlsxBytes(AppData data) {
       '</sheetView></sheetViews>',
     )
     ..write('<cols>');
-  const widths = [12, 28, 18, 28, 10, 14, 11, 16];
+  const widths = [12, 28, 18, 28, 10, 14, 11, 16, 14, 20];
   for (var i = 0; i < t.headers.length; i++) {
     final w = i < widths.length ? widths[i] : 14;
     sheet.write(
@@ -166,9 +166,9 @@ Uint8List xlsxBytes(AppData data) {
   }
   sheet
     ..write('</cols><sheetData>')
-    ..write(_row(1, [for (final h in t.headers) h], header: true));
+    ..write(_row(1, [for (final h in t.headers) h], header: true, cents: -1));
   for (var r = 0; r < t.rows.length; r++) {
-    sheet.write(_row(r + 2, t.rows[r]));
+    sheet.write(_row(r + 2, t.rows[r], cents: t.centsColumn));
   }
   sheet.write('</sheetData></worksheet>');
 
@@ -187,9 +187,13 @@ const _mainNs = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 /// Style indexes in [_styles].
 const _dateStyle = 1, _centsStyle = 2, _headerStyle = 3;
 
-String _row(int r, List<Object?> cells, {bool header = false}) {
+String _row(
+  int r,
+  List<Object?> cells, {
+  required int cents,
+  bool header = false,
+}) {
   final b = StringBuffer('<row r="$r">');
-  final last = cells.length - 1;
   for (var i = 0; i < cells.length; i++) {
     final ref = '${_columnName(i)}$r';
     switch (cells[i]) {
@@ -216,7 +220,7 @@ String _row(int r, List<Object?> cells, {bool header = false}) {
           );
         }
       case final double v:
-        final style = i == last ? ' s="$_centsStyle"' : '';
+        final style = i == cents ? ' s="$_centsStyle"' : '';
         b.write('<c r="$ref"$style><v>${plainNumber(v)}</v></c>');
       default:
         break; // an empty cell

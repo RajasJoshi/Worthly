@@ -15,7 +15,7 @@ import 'package:worthly/src/model.dart';
 import 'package:worthly/src/xlsx.dart';
 
 import 'fuzz.dart';
-import 'model_fuzz_test.dart' show randomItem;
+import 'model_fuzz_test.dart' show randomAdded, randomItem;
 
 /// Names as people type them: any text, but not empty or padded with
 /// spaces, which import trims, and not made only of control characters,
@@ -46,6 +46,7 @@ AppData _data(Random r) {
             for (var i = 0; i < 1 + r.nextInt(4); i++)
               randomItem(r, name: _name(r), currency: code()),
           ],
+          added: randomAdded(r, code()),
         ),
     ],
   );
@@ -67,7 +68,15 @@ void _roundTrip(
     homeCurrency: data.settings.homeCurrency ?? 'USD',
     today: DateTime(2026, 12, 14),
   );
-  final rows = checkImport(t, m).rows;
+  final check = checkImport(t, m);
+  final rows = check.rows;
+  final added = [for (final e in entriesFromImport(check, 'USD')) e.added];
+  final wantAdded = [for (final e in data.entries) e.added];
+  if (added.length != wantAdded.length ||
+      [for (var k = 0; k < added.length; k++) added[k] == wantAdded[k]]
+          .contains(false)) {
+    throw StateError('Wrote money added $wantAdded, read back $added');
+  }
   final want = [
     for (final e in data.entries)
       for (final i in e.items)

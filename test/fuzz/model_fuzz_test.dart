@@ -66,10 +66,15 @@ AppData randomAppData(Random r, {int? entries}) {
                 currency: code(),
               ),
           ],
+          added: randomAdded(r, code()),
         ),
     ],
   );
 }
+
+/// Money added for an entry, or none, chosen at random.
+MoneyAdded? randomAdded(Random r, String currency) =>
+    r.nextBool() ? MoneyAdded(randomAmount(r), currency) : null;
 
 /// An item with no type, a type, or an account type, chosen at random.
 Item randomItem(Random r, {required String name, required String currency}) {

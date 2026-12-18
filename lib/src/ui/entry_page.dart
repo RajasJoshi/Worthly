@@ -12,6 +12,7 @@ import '../currencies.dart';
 import '../model.dart';
 import '../money.dart';
 import '../rates.dart';
+import '../savings.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -102,6 +103,11 @@ class _EntryPageState extends State<EntryPage> {
   bool saving = false;
   bool _started = false;
 
+  /// Money added since the previous entry, which is optional.
+  final _added = TextEditingController();
+  final _addedFocus = FocusNode();
+  late String _addedCurrency;
+
   /// What the entry held when the screen opened, to tell whether anything
   /// was changed since. Rates fetched for a new entry don't count; rates
   /// the user typed do.
@@ -125,6 +131,8 @@ class _EntryPageState extends State<EntryPage> {
     _started = true;
     state = AppScope.read(context);
     final e = widget.existing;
+    _addedCurrency = e?.added?.currency ?? state.home;
+    if (e?.added case final a?) _added.text = formatPlain(a.amount);
     if (e != null) {
       date = e.date;
       rates = e.rates;
@@ -145,6 +153,8 @@ class _EntryPageState extends State<EntryPage> {
 
   String _snapshot() => [
     date.toIso8601String(),
+    _added.text.trim(),
+    _addedCurrency,
     for (final r in rows) ...[
       r.name.text,
       r.value.text,
@@ -191,6 +201,8 @@ class _EntryPageState extends State<EntryPage> {
     for (final r in rows) {
       r.dispose();
     }
+    _added.dispose();
+    _addedFocus.dispose();
     super.dispose();
   }
 
@@ -217,7 +229,18 @@ class _EntryPageState extends State<EntryPage> {
 
   List<Item> get items => [for (final r in rows) ?r.toItem()];
 
-  Set<String> get usedCurrencies => {for (final r in rows) r.currency};
+  Set<String> get usedCurrencies => {
+    for (final r in rows) r.currency,
+    if (_addedAmount != null) _addedCurrency,
+  };
+
+  /// The money added typed, or null when the field is empty or isn't a
+  /// number. A minus sign may only come first.
+  double? get _addedAmount {
+    final t = _added.text.trim();
+    if (t.isEmpty || t.substring(1).contains(RegExp('[-$minus]'))) return null;
+    return parseAmount(t);
+  }
 
   Set<String> get missing => {
     for (final c in usedCurrencies)
@@ -229,6 +252,10 @@ class _EntryPageState extends State<EntryPage> {
     date: date,
     rates: rates,
     items: items,
+    added: switch (_addedAmount) {
+      final v? => MoneyAdded(v, _addedCurrency),
+      null => null,
+    },
   );
 
   Future<void> _pickDate() async {
@@ -330,6 +357,13 @@ class _EntryPageState extends State<EntryPage> {
         );
         return;
       }
+    }
+    if (_added.text.trim().isNotEmpty && _addedAmount == null) {
+      _fail(
+        'Enter the money added as a number, such as 5000, or −2000 for money taken out. Or leave it empty.',
+        _addedFocus,
+      );
+      return;
     }
     final keys = <String>{};
     for (final r in rows.where((r) => !r.blank)) {
@@ -463,6 +497,7 @@ class _EntryPageState extends State<EntryPage> {
               label: const Text('Add item'),
             ),
           ),
+          if (previous != null || _added.text.trim().isNotEmpty) _moneyAdded(),
           const SizedBox(height: 16),
           _totalBox(),
           if (error != null)
@@ -970,6 +1005,98 @@ class _EntryPageState extends State<EntryPage> {
     );
   }
 
+  /// The optional money added since the previous entry, with its currency.
+  Widget _moneyAdded() {
+    final c = context.colors;
+    final prev = previous;
+    final since = prev == null ? null : formatDate(prev.date);
+    final field = Semantics(
+      label: since == null ? 'Money added' : 'Money added since $since',
+      child: TextField(
+        controller: _added,
+        focusNode: _addedFocus,
+        obscureText: state.hidden,
+        keyboardType: const TextInputType.numberWithOptions(
+          signed: true,
+          decimal: true,
+        ),
+        inputFormatters: [
+          FilteringTextInputFormatter.allow(RegExp('[0-9.,\\-$minus]')),
+        ],
+        decoration: InputDecoration(
+          hintText: 'Optional',
+          prefixText: '${currencyOf(_addedCurrency).symbol} ',
+        ),
+        onChanged: (_) => setState(() {}),
+      ),
+    );
+    final currency = Semantics(
+      label: 'Currency of money added',
+      child: CurrencyField(
+        value: _addedCurrency,
+        dense: true,
+        onChanged: (v) => setState(() => _addedCurrency = v),
+      ),
+    );
+    final grow = textFactor(context);
+    // With large text or a narrow screen the currency goes under the field.
+    final stacked = MediaQuery.sizeOf(context).width < 420 * grow;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionTitle('Money added'),
+        Text(
+          '${since == null ? 'New money you put in' : 'New money you put in since $since'}, '
+          'such as savings from your pay. Use a minus sign for money you took out. '
+          'Leave it empty if you don’t know. It splits the change in net worth into what you saved and what grew.',
+          style: TextStyle(color: c.muted, fontSize: 13),
+        ),
+        const SizedBox(height: 8),
+        if (stacked)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [field, currency],
+          )
+        else
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: 420 * grow),
+              child: Row(
+                children: [
+                  Expanded(child: field),
+                  const SizedBox(width: 12),
+                  SizedBox(width: 110 * grow, child: currency),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// "Money added +₹5,000 · Growth +₹1,200 (+0.5%)". Growth is the rest of
+  /// the change, and its percentage is of net worth before plus half the
+  /// money added, as on Breakdown.
+  Widget _addedSplit(double change, double added, double? before) {
+    final c = context.colors;
+    final home = state.home;
+    return Wrap(
+      spacing: 6,
+      children: [
+        Text('Money added', style: TextStyle(color: c.muted)),
+        AmountText(Fmt(state).total(added, currency: home, signed: true)),
+        Text('· Growth', style: TextStyle(color: c.muted)),
+        ChangeText(
+          change - added,
+          currency: home,
+          base: before == null ? null : before + added / 2,
+        ),
+      ],
+    );
+  }
+
   Widget _totalBox() {
     final c = context.colors;
     final home = state.home;
@@ -1031,6 +1158,8 @@ class _EntryPageState extends State<EntryPage> {
               ChangeText(split.rates, currency: home, base: before),
             ],
           ),
+        if (split != null && addedIn(draft, home) != null)
+          _addedSplit(split.total, addedIn(draft, home)!, before),
       ],
     );
     return Card(

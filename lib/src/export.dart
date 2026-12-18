@@ -7,18 +7,27 @@
 library;
 
 import 'model.dart';
+import 'savings.dart';
 
 class ExportTable {
-  const ExportTable(this.headers, this.rows);
+  const ExportTable(this.headers, this.rows, {required this.centsColumn});
   final List<String> headers;
+
+  /// The column with each value in the home currency, which is rounded to
+  /// cents and shown with two decimals.
+  final int centsColumn;
 
   /// Each cell is a [DateTime] (a date), a [double] (a number), a [String]
   /// or null (empty).
   final List<List<Object?>> rows;
 }
 
+/// Once some entry has money added, two more columns follow the others:
+/// the money added and its currency, on each entry's first row. Files from
+/// people who don't use money added stay as they were.
 ExportTable exportTable(AppData data) {
   final home = data.settings.homeCurrency ?? 'USD';
+  final withAdded = anyMoneyAdded(data.entries);
   return ExportTable(
     [
       'Date',
@@ -29,10 +38,11 @@ ExportTable exportTable(AppData data) {
       'Value',
       'I owe this',
       'Value in $home',
+      if (withAdded) ...['Money added', 'Money added currency'],
     ],
     [
       for (final e in data.entries)
-        for (final i in e.items)
+        for (final (n, i) in e.items.indexed)
           [
             e.date,
             i.name,
@@ -45,8 +55,13 @@ ExportTable exportTable(AppData data) {
               final v? => double.parse(v.toStringAsFixed(2)),
               null => null,
             },
+            if (withAdded) ...[
+              if (n == 0) e.added?.amount else null,
+              if (n == 0) e.added?.currency else null,
+            ],
           ],
     ],
+    centsColumn: 7,
   );
 }
 
