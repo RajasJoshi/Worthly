@@ -144,7 +144,7 @@ jobs:
           }
           manifest build/app/outputs/flutter-apk/app-debug.apk > "$RUNNER_TEMP/github.txt"
           manifest build/app/outputs/flutter-apk/app-release.apk > "$RUNNER_TEMP/store.txt"
-          for name in REQUEST_INSTALL_PACKAGES UpdateStatusReceiver; do
+          for name in REQUEST_INSTALL_PACKAGES ACCESS_NETWORK_STATE UpdateStatusReceiver AutoUpdateJob; do
             if ! grep -q "$name" "$RUNNER_TEMP/github.txt"; then
               echo "::error::The GitHub build is missing $name, so it can't install updates."
               exit 1

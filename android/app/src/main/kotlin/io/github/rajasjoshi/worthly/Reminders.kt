@@ -231,15 +231,18 @@ object ReminderNotifier {
 
 /**
  * Shows the reminder when its alarm goes off, and sets the alarm again
- * after a restart or an app update, which clear alarms.
+ * after a restart or an app update, which clear alarms. After an update,
+ * it also says when Worthly updated itself.
  */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             ReminderNotifier.ACTION_SHOW -> ReminderNotifier.show(context)
-            Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_MY_PACKAGE_REPLACED,
-            -> ReminderNotifier.rearm(context)
+            Intent.ACTION_BOOT_COMPLETED -> ReminderNotifier.rearm(context)
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                ReminderNotifier.rearm(context)
+                AutoUpdates.onReplaced(context)
+            }
         }
     }
 }

@@ -6,9 +6,15 @@
     <uses-permission
         android:name="android.permission.REQUEST_INSTALL_PACKAGES"
         tools:node="remove"/>
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove"/>
     <application>
         <receiver
             android:name="io.github.rajasjoshi.worthly.UpdateStatusReceiver"
+            tools:node="remove"/>
+        <service
+            android:name="io.github.rajasjoshi.worthly.AutoUpdateJob"
             tools:node="remove"/>
     </application>
 </manifest>
