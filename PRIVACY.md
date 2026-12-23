@@ -1,6 +1,6 @@
 # Privacy policy
 
-_Last updated: 17 December 2026_
+_Last updated: 23 December 2026_
 
 Worthly is a free, open-source app. This policy covers the app on all
 platforms (Android, Windows, macOS and Linux).
@@ -47,13 +47,20 @@ not you, your device or the version you have, and it carries no cookies.
 The app compares the answer with its own version on your device. Nothing
 about the check is saved.
 
-On Android, tapping Update downloads the new version from GitHub, checks
-it against the checksums published with the release and hands it to
-Android's installer, which asks you to confirm. On Windows, macOS and
-Linux, Update opens the release page in your browser instead. Nothing is
-downloaded unless you tap Update.
+On Android, a pop-up asks whether to install a new version. Only when
+you tap Install does the app download it from GitHub (unless it already
+has), check it against the checksums published with the release and hand
+it to Android's installer, which asks you to confirm. To make that quick,
+the app also downloads a new version ahead of time on a network that
+doesn't cost money, such as Wi-Fi: while it is open, and in a check once
+a day while it is closed. These downloads never install anything. Turn
+them off in Settings > App > Download updates on Wi-Fi; then nothing is
+downloaded until you tap Install.
 
-Turn this off in Settings > App > Check for updates. Builds made for app
+On Windows, macOS and Linux, Update opens the release page in your
+browser instead, and nothing is downloaded.
+
+Turn all of this off in Settings > App > Check for updates. Builds made for app
 stores leave the check out entirely, because the store updates the app. See
 [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)
 for how GitHub handles requests.
@@ -76,14 +83,19 @@ backups are encrypted on your device before they are written.
 
 - **Internet:** to fetch exchange rates and, unless turned off, to check
   GitHub for a new version.
-- **Install apps:** only in the copy from GitHub, so it can install an
-  update you chose to download. Android asks you to allow this the first
-  time, and still asks you to confirm each update.
+- **Install apps:** only in the copy from GitHub, so it can install its
+  own updates. Android asks you to allow this the first time.
+- **Network state:** only in the copy from GitHub, so update downloads
+  ahead of time happen on Wi-Fi and not on mobile data. The app doesn't read which
+  network you use.
 - **Notifications:** on Android 13 and later, Android asks you to allow
   them when you choose a reminder in Settings, or tap Allow next to it.
-  Until you do, the reminder still shows inside the app.
+  Until you do, the reminder still shows inside the app. The copy from
+  GitHub also uses them to say that an update is ready to install, or
+  was installed.
 - **Run at startup:** so a reminder you set still comes after the phone
-  restarts. The app does nothing else at startup.
+  restarts, and so the daily update check carries on. The app does
+  nothing else at startup.
 - **Biometric:** only if you turn on "Lock the app", to unlock with your
   fingerprint, face or device PIN. The app never receives your biometric data.
 
