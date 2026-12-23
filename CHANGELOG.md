@@ -6,21 +6,24 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## 1.4.0
+
 ### Added
 
 - Amounts entered the way each type is measured. Gold and other metals
   start with a weight, in grams, kilograms, troy ounces or tolas, times
   the price of one unit; crypto starts with a number of coins times a
   price; shares, funds, bonds and retirement accounts can be entered as
-  units times a price; and any item can still be entered by value, as for
-  digital gold. ISAs, pensions, PPF, 401(k)s and other account types are
-  entered by value only. The value is worked out and used for every total. A new
-  entry carries the weight or units and the last price forward, so only
-  the price needs typing. Pick the way in the item's sheet on a phone, or
-  from the menu in the value field on a computer. Breakdown shows the
-  weight or units, and spreadsheet export and import carry the quantity,
-  unit and price per unit. Worthly 1.3 opens these files and reads the
-  values, but drops the weights and units if it saves them.
+  units times a price; and any item can still be entered by value, as
+  for digital gold. ISAs, pensions, PPF, 401(k)s and other account types
+  are entered by value only. The value is worked out and used for every
+  total. A new entry carries the weight or units and the last price
+  forward, so only the price needs typing. Pick the way in the item's
+  sheet on a phone, or from the menu in the value field on a computer.
+  Breakdown shows the weight or units, and spreadsheet export and import
+  carry the quantity, unit and price per unit. Worthly 1.3 opens these
+  files and reads the values, but drops the weights and units if it
+  saves them.
 - Updates on Android, for the copy from GitHub. When a new version is
   out, a pop-up asks whether to install it, with what changed. Install
   covers the app with a full-screen overlay that pauses it while the
