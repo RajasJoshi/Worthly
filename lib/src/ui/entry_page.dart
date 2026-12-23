@@ -21,26 +21,50 @@ class _Row {
   _Row({
     String name = '',
     String value = '',
+    String quantity = '',
+    String price = '',
     this.currency = 'USD',
     this.type = AssetClass.otherAsset,
     this.kind,
+    this.mode = AmountMode.value,
+    this.unit = QuantityUnit.gram,
   }) : name = TextEditingController(text: name),
-       value = TextEditingController(text: value);
+       value = TextEditingController(text: value),
+       quantity = TextEditingController(text: quantity),
+       price = TextEditingController(text: price);
 
   factory _Row.from(Item i) => _Row(
     name: i.name,
     value: formatPlain(i.value),
+    quantity: switch (i.holding) {
+      final h? => formatPlain(h.quantity),
+      null => '',
+    },
+    price: switch (i.holding) {
+      final h? => formatPlain(h.price),
+      null => '',
+    },
     currency: i.currency,
     type: i.type,
     kind: i.kind,
+    mode: i.mode,
+    unit: i.holding?.unit ?? QuantityUnit.gram,
   );
 
   final key = UniqueKey();
   final TextEditingController name;
   final TextEditingController value;
 
+  /// The weight or count, for an item entered that way.
+  final TextEditingController quantity;
+
+  /// The price of one unit of [quantity], in [currency].
+  final TextEditingController price;
+
   /// The value field, so Next on the keyboard can move from row to row.
   final valueFocus = FocusNode();
+  final quantityFocus = FocusNode();
+  final priceFocus = FocusNode();
 
   /// The name field on computers, to move to it when the name is missing.
   final nameFocus = FocusNode();
@@ -48,11 +72,55 @@ class _Row {
   AssetClass type;
   AccountKind? kind;
 
+  /// How the amount is typed: as a value, or as a quantity and a price.
+  AmountMode mode;
+
+  /// The unit of weight, for [AmountMode.weight]. A count always uses
+  /// [QuantityUnit.unit].
+  QuantityUnit unit;
+
   bool get owed => type.owed;
   String get typeLabel => kind?.label ?? type.label;
 
-  bool get blank => name.text.trim().isEmpty && value.text.trim().isEmpty;
-  double? get amount => parseAmount(value.text);
+  /// The ways this row's type can be entered.
+  List<AmountMode> get modes => amountModes(type, kind: kind);
+
+  /// The unit the quantity is in.
+  QuantityUnit get quantityUnit =>
+      mode == AmountMode.units ? QuantityUnit.unit : unit;
+
+  bool get byQuantity => mode != AmountMode.value;
+
+  /// The fields that take the amount, in the order Next moves through.
+  List<FocusNode> get amountFocus =>
+      byQuantity ? [quantityFocus, priceFocus] : [valueFocus];
+
+  bool get _numbersEmpty => byQuantity
+      ? quantity.text.trim().isEmpty && price.text.trim().isEmpty
+      : value.text.trim().isEmpty;
+
+  bool get blank => name.text.trim().isEmpty && _numbersEmpty;
+
+  double? get quantityAmount => parseAmount(quantity.text);
+  double? get priceAmount => parseAmount(price.text);
+
+  /// The value: typed, or the quantity times the price. Null until both
+  /// are typed.
+  double? get amount {
+    if (!byQuantity) return parseAmount(value.text);
+    final q = quantityAmount;
+    final p = priceAmount;
+    if (q == null || p == null) return null;
+    final v = q * p;
+    return v.isFinite ? v : null;
+  }
+
+  Holding? get holding {
+    final q = quantityAmount;
+    final p = priceAmount;
+    if (!byQuantity || q == null || p == null || q < 0 || p < 0) return null;
+    return Holding(quantity: q, unit: quantityUnit, price: p);
+  }
 
   Item? toItem() {
     final v = amount;
@@ -63,7 +131,30 @@ class _Row {
       value: v,
       type: type,
       kind: kind,
+      holding: holding,
     );
+  }
+
+  /// Switches how the amount is typed. Going to a value keeps what the
+  /// quantity and price come to, so nothing typed is lost.
+  void setMode(AmountMode m) {
+    if (m == mode) return;
+    if (m == AmountMode.value) {
+      if (amount case final v?) value.text = formatPlain(v);
+    } else if (m == AmountMode.weight && unit.mode != AmountMode.weight) {
+      unit = QuantityUnit.gram;
+    }
+    mode = m;
+  }
+
+  /// Sets the type. A row with no numbers typed yet starts with the type's
+  /// own way of entering, such as weight for gold. Otherwise the way stays,
+  /// unless the new type can't be entered so.
+  void setType(AssetClass t, AccountKind? k) {
+    type = t;
+    kind = k;
+    final allowed = modes;
+    if (_numbersEmpty || !allowed.contains(mode)) setMode(allowed.first);
   }
 
   String get itemKey => '${name.text.trim().toLowerCase()}|$currency';
@@ -71,7 +162,11 @@ class _Row {
   void dispose() {
     name.dispose();
     value.dispose();
+    quantity.dispose();
+    price.dispose();
     valueFocus.dispose();
+    quantityFocus.dispose();
+    priceFocus.dispose();
     nameFocus.dispose();
   }
 
@@ -81,6 +176,152 @@ class _Row {
     return n.isEmpty ? 'unnamed item' : n;
   }
 }
+
+/// What the quantity field is called for [r], such as "Weight" or "Coins".
+String _quantityLabel(_Row r) => r.mode == AmountMode.weight
+    ? 'Weight'
+    : switch (r.type) {
+        AssetClass.crypto => 'Coins',
+        _ => 'Units',
+      };
+
+/// What the price field is called for [r], such as "Price per g".
+String _priceLabel(_Row r) => 'Price per ${_perUnit(r)}';
+
+/// Digits and one decimal separator only, for amounts that can't be
+/// negative.
+final _amountChars = FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'));
+
+/// The choice of value, weight or units, for [r]'s type.
+Widget _modeInput(
+  _Row r, {
+  required ValueChanged<AmountMode> onChanged,
+  bool dense = false,
+}) {
+  final name = r.name.text.trim();
+  return Semantics(
+    label: name.isEmpty ? 'Enter as' : 'Enter $name as',
+    child: DropdownButtonFormField<AmountMode>(
+      // A new key when the choices change, as the field keeps its own
+      // value.
+      key: ValueKey(('mode', r.key, r.mode, r.modes.length)),
+      isExpanded: true,
+      initialValue: r.mode,
+      decoration: InputDecoration(
+        isDense: dense,
+        labelText: dense ? null : 'Enter as',
+      ),
+      items: [
+        for (final m in r.modes)
+          DropdownMenuItem(
+            value: m,
+            child: Text(modeLabel(m, r.type), overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (m) {
+        if (m != null) onChanged(m);
+      },
+    ),
+  );
+}
+
+/// The unit of weight: grams, kilograms, troy ounces or tolas.
+Widget _unitInput(
+  _Row r, {
+  required VoidCallback onChanged,
+  bool dense = false,
+}) {
+  final name = r.name.text.trim();
+  return Semantics(
+    label: name.isEmpty ? 'Unit of weight' : 'Unit of weight of $name',
+    child: DropdownButtonFormField<QuantityUnit>(
+      key: ValueKey(('unit', r.key, r.unit)),
+      isExpanded: true,
+      initialValue: r.unit,
+      decoration: InputDecoration(
+        isDense: dense,
+        labelText: dense ? null : 'Unit',
+      ),
+      items: [
+        for (final u in QuantityUnit.weights)
+          DropdownMenuItem(
+            value: u,
+            child: Text(u.label, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (u) {
+        if (u == null) return;
+        r.unit = u;
+        onChanged();
+      },
+    ),
+  );
+}
+
+/// One unit of [r]'s quantity, as in "per g" or "per coin".
+String _perUnit(_Row r) => r.mode == AmountMode.weight
+    ? r.unit.short
+    : r.type == AssetClass.crypto
+    ? 'coin'
+    : 'unit';
+
+Widget _quantityInput(
+  _Row r, {
+  required bool hidden,
+  required VoidCallback onChanged,
+  VoidCallback? onSubmitted,
+  TextInputAction? action,
+  bool dense = false,
+}) => Semantics(
+  label: '${_quantityLabel(r)} of ${r.spokenName}',
+  child: TextField(
+    controller: r.quantity,
+    focusNode: r.quantityFocus,
+    obscureText: hidden,
+    textAlign: dense ? TextAlign.right : TextAlign.start,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    textInputAction: action,
+    inputFormatters: [_amountChars],
+    decoration: InputDecoration(
+      isDense: dense,
+      hintText: dense ? _quantityLabel(r) : '0',
+      labelText: dense ? null : _quantityLabel(r),
+      // On computers the unit's own field is beside it.
+      suffixText: r.mode == AmountMode.weight && !dense ? r.unit.short : null,
+    ),
+    onChanged: (_) => onChanged(),
+    onSubmitted: onSubmitted == null ? null : (_) => onSubmitted(),
+  ),
+);
+
+Widget _priceInput(
+  _Row r, {
+  required bool hidden,
+  required VoidCallback onChanged,
+  VoidCallback? onSubmitted,
+  TextInputAction? action,
+  bool dense = false,
+}) => Semantics(
+  label: '${_priceLabel(r)} of ${r.spokenName}',
+  child: TextField(
+    controller: r.price,
+    focusNode: r.priceFocus,
+    obscureText: hidden,
+    textAlign: dense ? TextAlign.right : TextAlign.start,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    textInputAction: action,
+    inputFormatters: [_amountChars],
+    decoration: InputDecoration(
+      isDense: dense,
+      hintText: dense ? _priceLabel(r) : '0',
+      labelText: dense ? null : _priceLabel(r),
+      prefixText: '${currencyOf(r.currency).symbol} ',
+      suffixText: '/${_perUnit(r)}',
+    ),
+    onChanged: (_) => onChanged(),
+    onSubmitted: onSubmitted == null ? null : (_) => onSubmitted(),
+  ),
+);
 
 enum _RateStatus { loading, ready, failed }
 
@@ -158,6 +399,10 @@ class _EntryPageState extends State<EntryPage> {
     for (final r in rows) ...[
       r.name.text,
       r.value.text,
+      r.quantity.text,
+      r.price.text,
+      r.mode.name,
+      r.unit.id,
       r.currency,
       r.type.name,
       r.kind?.id ?? '',
@@ -345,9 +590,31 @@ class _EntryPageState extends State<EntryPage> {
         _fail('Give each item a name.', wide ? r.nameFocus : null);
         return;
       }
+      final n = r.name.text.trim();
+      if (r.byQuantity && r.quantityAmount == null) {
+        _fail(
+          r.mode == AmountMode.weight
+              ? 'Enter the weight of “$n”.'
+              : 'Enter how many ${unitNoun(r.type)} of “$n” you hold.',
+          r.quantityFocus,
+        );
+        return;
+      }
+      if (r.byQuantity && r.priceAmount == null) {
+        _fail(
+          'Enter the ${_priceLabel(r).toLowerCase()} of “$n”.',
+          r.priceFocus,
+        );
+        return;
+      }
       final v = r.amount;
       if (v == null) {
-        _fail('Enter a value for “${r.name.text.trim()}”.', r.valueFocus);
+        _fail(
+          r.byQuantity
+              ? 'The ${_quantityLabel(r).toLowerCase()} or price of “$n” is too large.'
+              : 'Enter a value for “$n”.',
+          r.byQuantity ? r.quantityFocus : r.valueFocus,
+        );
         return;
       }
       if (v < 0) {
@@ -694,99 +961,116 @@ class _EntryPageState extends State<EntryPage> {
               Padding(
                 key: r.key,
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
+                child: Column(
                   children: [
-                    Expanded(
-                      flex: 4,
-                      child: Semantics(
-                        label: 'Name of item ${rows.indexOf(r) + 1}',
-                        child: TextField(
-                          controller: r.name,
-                          focusNode: r.nameFocus,
-                          decoration: const InputDecoration(hintText: 'Name'),
-                          onChanged: (_) => setState(() {}),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 102 * grow,
-                      child: Semantics(
-                        label: 'Currency of ${r.spokenName}',
-                        child: CurrencyField(
-                          value: r.currency,
-                          dense: true,
-                          onChanged: (v) => setState(() => r.currency = v),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: AmountText(
-                        switch (_previousOf(r)) {
-                          final p? => fmt.money(p.value, p.currency),
-                          null => '–',
-                        },
-                        textAlign: TextAlign.right,
-                        style: TextStyle(color: c.muted),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 3,
-                      child: Semantics(
-                        label: 'Value of ${r.spokenName}',
-                        child: TextField(
-                          controller: r.value,
-                          focusNode: r.valueFocus,
-                          obscureText: state.hidden,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'[0-9.,]'),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 4,
+                          child: Semantics(
+                            label: 'Name of item ${rows.indexOf(r) + 1}',
+                            child: TextField(
+                              controller: r.name,
+                              focusNode: r.nameFocus,
+                              decoration: const InputDecoration(
+                                hintText: 'Name',
+                              ),
+                              onChanged: (_) => setState(() {}),
                             ),
-                          ],
-                          decoration: const InputDecoration(hintText: '0'),
-                          onChanged: (_) => setState(() {}),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 102 * grow,
+                          child: Semantics(
+                            label: 'Currency of ${r.spokenName}',
+                            child: CurrencyField(
+                              value: r.currency,
+                              dense: true,
+                              onChanged: (v) => setState(() => r.currency = v),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: AmountText(
+                            switch (_previousOf(r)) {
+                              final p? => fmt.money(p.value, p.currency),
+                              null => '–',
+                            },
+                            textAlign: TextAlign.right,
+                            style: TextStyle(color: c.muted),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 3,
+                          child: r.byQuantity
+                              // Worked out from the weight or units and the
+                              // price, typed on the line below.
+                              ? AmountText(switch (r.amount) {
+                                  final v? => fmt.money(v, r.currency),
+                                  null => '–',
+                                })
+                              : Semantics(
+                                  label: 'Value of ${r.spokenName}',
+                                  child: TextField(
+                                    controller: r.value,
+                                    focusNode: r.valueFocus,
+                                    obscureText: state.hidden,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                          decimal: true,
+                                        ),
+                                    inputFormatters: [_amountChars],
+                                    decoration: InputDecoration(
+                                      hintText: '0',
+                                      suffixIcon: r.modes.length > 1
+                                          ? _modeMenu(r)
+                                          : null,
+                                    ),
+                                    onChanged: (_) => setState(() {}),
+                                  ),
+                                ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: _itemChange(r),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 3,
+                          child: TypeField(
+                            type: r.type,
+                            kind: r.kind,
+                            currencies: [r.currency, ..._heldCurrencies],
+                            dense: true,
+                            semanticLabel: _typeLabel(r),
+                            onChanged: (t, k) =>
+                                setState(() => r.setType(t, k)),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: AmountText(
+                            _inHome(r),
+                            textAlign: TextAlign.right,
+                          ),
+                        ),
+                        SizedBox(
+                          width: 40,
+                          child: IconButton(
+                            tooltip: 'Remove ${r.spokenName}',
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: () => _remove(r),
+                          ),
+                        ),
+                      ],
                     ),
-                    Expanded(
-                      flex: 2,
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: _itemChange(r),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 3,
-                      child: TypeField(
-                        type: r.type,
-                        kind: r.kind,
-                        currencies: [r.currency, ..._heldCurrencies],
-                        dense: true,
-                        semanticLabel: _typeLabel(r),
-                        onChanged: (t, k) => setState(() {
-                          r.type = t;
-                          r.kind = k;
-                        }),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: AmountText(_inHome(r), textAlign: TextAlign.right),
-                    ),
-                    SizedBox(
-                      width: 40,
-                      child: IconButton(
-                        tooltip: 'Remove ${r.spokenName}',
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: () => _remove(r),
-                      ),
-                    ),
+                    if (r.byQuantity) _wideHolding(r),
                   ],
                 ),
               ),
@@ -795,6 +1079,100 @@ class _EntryPageState extends State<EntryPage> {
       ),
     );
   }
+
+  /// On computers, the line under an item whose type can be entered in
+  /// more than one way: how it's entered and, for a weight or a count, the
+  /// quantity, its unit and the price of one unit.
+  Widget _wideHolding(_Row r) {
+    final c = context.colors;
+    final grow = textFactor(context);
+    return Container(
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.only(top: 6, bottom: 2),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text('Enter as', style: TextStyle(color: c.muted, fontSize: 13)),
+          SizedBox(width: 200 * grow, child: _modeField(r, dense: true)),
+          if (r.byQuantity) ...[
+            SizedBox(width: 130 * grow, child: _quantityField(r)),
+            if (r.mode == AmountMode.weight)
+              SizedBox(width: 140 * grow, child: _unitField(r, dense: true)),
+            Text('×', style: TextStyle(color: c.muted)),
+            SizedBox(width: 170 * grow, child: _priceField(r)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// On computers, a small menu in the value field to enter the item by
+  /// weight or units instead.
+  Widget _modeMenu(_Row r) {
+    final name = r.name.text.trim();
+    return PopupMenuButton<AmountMode>(
+      tooltip: name.isEmpty ? 'Enter as' : 'Enter $name as',
+      icon: const Icon(Icons.scale_outlined, size: 18),
+      initialValue: r.mode,
+      onSelected: (m) {
+        setState(() => r.setMode(m));
+        r.amountFocus.first.requestFocus();
+      },
+      itemBuilder: (_) => [
+        for (final m in r.modes)
+          CheckedPopupMenuItem(
+            value: m,
+            checked: m == r.mode,
+            child: Text(modeLabel(m, r.type)),
+          ),
+      ],
+    );
+  }
+
+  Widget _modeField(_Row r, {bool dense = false}) => _modeInput(
+    r,
+    dense: dense,
+    onChanged: (m) => setState(() => r.setMode(m)),
+  );
+
+  Widget _unitField(_Row r, {bool dense = false}) =>
+      _unitInput(r, dense: dense, onChanged: () => setState(() {}));
+
+  /// Next on the keyboard moves through every amount field, row by row.
+  void _next(FocusNode from) {
+    final order = [for (final r in rows) ...r.amountFocus];
+    final i = order.indexOf(from);
+    if (i >= 0 && i + 1 < order.length) {
+      order[i + 1].requestFocus();
+    } else {
+      from.unfocus();
+    }
+  }
+
+  TextInputAction _actionAfter(FocusNode f) =>
+      rows.isNotEmpty && rows.last.amountFocus.last == f
+      ? TextInputAction.done
+      : TextInputAction.next;
+
+  Widget _quantityField(_Row r, {bool dense = true}) => _quantityInput(
+    r,
+    hidden: state.hidden,
+    dense: dense,
+    action: TextInputAction.next,
+    onChanged: () => setState(() {}),
+    onSubmitted: () => _next(r.quantityFocus),
+  );
+
+  Widget _priceField(_Row r, {bool dense = true}) => _priceInput(
+    r,
+    hidden: state.hidden,
+    dense: dense,
+    action: _actionAfter(r.priceFocus),
+    onChanged: () => setState(() {}),
+    onSubmitted: () => _next(r.priceFocus),
+  );
 
   /// Home currency first, then the others in this entry.
   List<String> get _heldCurrencies => [
@@ -881,7 +1259,6 @@ class _EntryPageState extends State<EntryPage> {
     final fmt = Fmt(state);
     final name = r.name.text.trim().isEmpty ? 'Unnamed item' : r.name.text;
     final prev = _previousOf(r);
-    final last = r == rows.last;
     final details = Semantics(
       button: true,
       // Read as "double tap to edit name, currency and type".
@@ -899,6 +1276,12 @@ class _EntryPageState extends State<EntryPage> {
                 '${r.currency} · ${r.typeLabel}',
                 style: TextStyle(color: c.muted, fontSize: 13),
               ),
+              if (r.byQuantity)
+                AmountText(switch (r.amount) {
+                  final v? => 'now ${fmt.money(v, r.currency)}',
+                  null =>
+                    'Type the ${_quantityLabel(r).toLowerCase()} and price',
+                }, style: TextStyle(color: c.muted, fontSize: 13)),
               if (prev != null)
                 AmountText(
                   'was ${fmt.money(prev.value, prev.currency)}',
@@ -923,23 +1306,14 @@ class _EntryPageState extends State<EntryPage> {
         obscureText: state.hidden,
         textAlign: TextAlign.right,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        textInputAction: last ? TextInputAction.done : TextInputAction.next,
-        inputFormatters: [
-          FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-        ],
+        textInputAction: _actionAfter(r.valueFocus),
+        inputFormatters: [_amountChars],
         decoration: InputDecoration(
           hintText: '0',
           prefixText: '${currencyOf(r.currency).symbol} ',
         ),
         onChanged: (_) => setState(() {}),
-        onSubmitted: (_) {
-          final i = rows.indexOf(r);
-          if (i >= 0 && i + 1 < rows.length) {
-            rows[i + 1].valueFocus.requestFocus();
-          } else {
-            r.valueFocus.unfocus();
-          }
-        },
+        onSubmitted: (_) => _next(r.valueFocus),
       ),
     );
     final remove = IconButton(
@@ -947,6 +1321,48 @@ class _EntryPageState extends State<EntryPage> {
       icon: const Icon(Icons.close, size: 18),
       onPressed: () => _remove(r),
     );
+    // A weight or count and its price go under the name, side by side,
+    // or one under the other when the text is large.
+    if (r.byQuantity) {
+      final big = textFactor(context) > 1.3;
+      final quantity = _quantityField(r, dense: false);
+      final price = _priceField(r, dense: false);
+      return Padding(
+        key: r.key,
+        padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: details),
+                remove,
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 12, top: 4),
+              child: big
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 8,
+                      children: [quantity, price],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(flex: 2, child: quantity),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Text('×', style: TextStyle(color: c.muted)),
+                        ),
+                        Expanded(flex: 3, child: price),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      );
+    }
     // With large text the field goes under the name, at full width.
     final stacked = textFactor(context) > 1.3;
     return Padding(
@@ -1200,42 +1616,77 @@ class _ItemSheet extends StatefulWidget {
 }
 
 class _ItemSheetState extends State<_ItemSheet> {
-  late final name = TextEditingController(text: widget.row.name.text);
-  late final value = TextEditingController(text: widget.row.value.text);
-  late String currency = widget.row.currency;
-  late AssetClass type = widget.row.type;
-  late AccountKind? kind = widget.row.kind;
+  /// A copy of the row, so Cancel leaves the row as it was.
+  late final _Row draft = _Row(
+    name: widget.row.name.text,
+    value: widget.row.value.text,
+    quantity: widget.row.quantity.text,
+    price: widget.row.price.text,
+    currency: widget.row.currency,
+    type: widget.row.type,
+    kind: widget.row.kind,
+    mode: widget.row.mode,
+    unit: widget.row.unit,
+  );
   String? error;
 
   @override
   void dispose() {
-    name.dispose();
-    value.dispose();
+    draft.dispose();
     super.dispose();
   }
 
   void _done() {
-    final v = parseAmount(value.text);
-    if (name.text.trim().isEmpty) {
+    if (draft.name.text.trim().isEmpty) {
       setState(() => error = 'Give the item a name.');
       return;
     }
-    if (v == null || v < 0) {
-      setState(() => error = 'Enter a value of zero or more.');
-      return;
+    if (draft.byQuantity) {
+      final q = draft.quantityAmount;
+      final p = draft.priceAmount;
+      if (q == null || q < 0) {
+        setState(
+          () => error = draft.mode == AmountMode.weight
+              ? 'Enter a weight of zero or more.'
+              : 'Enter a number of ${unitNoun(draft.type)} of zero or more.',
+        );
+        return;
+      }
+      if (p == null || p < 0) {
+        setState(() => error = 'Enter a price of zero or more.');
+        return;
+      }
+      if (draft.amount == null) {
+        setState(() => error = 'The quantity or price is too large.');
+        return;
+      }
+    } else {
+      final v = parseAmount(draft.value.text);
+      if (v == null || v < 0) {
+        setState(() => error = 'Enter a value of zero or more.');
+        return;
+      }
     }
     widget.row
-      ..name.text = name.text.trim()
-      ..value.text = value.text.trim()
-      ..currency = currency
-      ..type = type
-      ..kind = kind;
+      ..name.text = draft.name.text.trim()
+      ..value.text = draft.value.text.trim()
+      ..quantity.text = draft.quantity.text.trim()
+      ..price.text = draft.price.text.trim()
+      ..currency = draft.currency
+      ..type = draft.type
+      ..kind = draft.kind
+      ..mode = draft.mode
+      ..unit = draft.unit;
     Navigator.pop(context, true);
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final hidden = AppScope.of(context).hidden;
+    final type = draft.type;
+    final kind = draft.kind;
+    void changed() => setState(() {});
     return Padding(
       padding: EdgeInsets.fromLTRB(
         20,
@@ -1243,69 +1694,96 @@ class _ItemSheetState extends State<_ItemSheet> {
         20,
         20 + MediaQuery.viewInsetsOf(context).bottom,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.isNew ? 'Add item' : 'Edit item',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: name,
-            autofocus: widget.isNew,
-            decoration: const InputDecoration(labelText: 'Name'),
-          ),
-          const SizedBox(height: 12),
-          CurrencyField(
-            label: 'Currency',
-            value: currency,
-            onChanged: (v) => setState(() => currency = v),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: value,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-            ],
-            decoration: const InputDecoration(labelText: 'Value'),
-          ),
-          const SizedBox(height: 12),
-          TypeField(
-            label: 'Type',
-            type: type,
-            kind: kind,
-            currencies: [currency, ...widget.currencies],
-            onChanged: (t, k) => setState(() {
-              type = t;
-              kind = k;
-            }),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 4),
-            child: Text(
-              [
-                if (kind != null) 'Counts as ${type.label}.',
-                type.owed
-                    ? 'Something you owe, subtracted from your total.'
-                    : 'Something you own, added to your total.',
-              ].join(' '),
-              style: TextStyle(color: c.muted, fontSize: 13),
-            ),
-          ),
-          if (error != null)
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Text(
-              error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+              widget.isNew ? 'Add item' : 'Edit item',
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: _done,
-            child: Text(widget.isNew ? 'Add' : 'Done'),
-          ),
-        ],
+            const SizedBox(height: 16),
+            TextField(
+              controller: draft.name,
+              autofocus: widget.isNew,
+              decoration: const InputDecoration(labelText: 'Name'),
+            ),
+            const SizedBox(height: 12),
+            CurrencyField(
+              label: 'Currency',
+              value: draft.currency,
+              onChanged: (v) => setState(() => draft.currency = v),
+            ),
+            const SizedBox(height: 12),
+            TypeField(
+              label: 'Type',
+              type: type,
+              kind: kind,
+              currencies: [draft.currency, ...widget.currencies],
+              onChanged: (t, k) => setState(() => draft.setType(t, k)),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 4),
+              child: Text(
+                [
+                  if (kind != null) 'Counts as ${type.label}.',
+                  type.owed
+                      ? 'Something you owe, subtracted from your total.'
+                      : 'Something you own, added to your total.',
+                ].join(' '),
+                style: TextStyle(color: c.muted, fontSize: 13),
+              ),
+            ),
+            if (draft.modes.length > 1) ...[
+              const SizedBox(height: 8),
+              _modeInput(
+                draft,
+                onChanged: (m) => setState(() => draft.setMode(m)),
+              ),
+            ],
+            const SizedBox(height: 12),
+            if (draft.byQuantity) ...[
+              if (draft.mode == AmountMode.weight) ...[
+                _unitInput(draft, onChanged: changed),
+                const SizedBox(height: 12),
+              ],
+              _quantityInput(draft, hidden: hidden, onChanged: changed),
+              const SizedBox(height: 12),
+              _priceInput(draft, hidden: hidden, onChanged: changed),
+              if (draft.amount case final v?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: AmountText(
+                    'Worth ${Fmt(AppScope.of(context)).money(v, draft.currency)}',
+                    style: TextStyle(color: c.muted, fontSize: 13),
+                  ),
+                ),
+            ] else
+              TextField(
+                controller: draft.value,
+                obscureText: hidden,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [_amountChars],
+                decoration: const InputDecoration(labelText: 'Value'),
+              ),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _done,
+              child: Text(widget.isNew ? 'Add' : 'Done'),
+            ),
+          ],
+        ),
       ),
     );
   }

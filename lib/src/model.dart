@@ -7,9 +7,11 @@ library;
 
 import 'asset_class.dart';
 import 'goal.dart';
+import 'holding.dart';
 import 'reminders.dart';
 
 export 'asset_class.dart';
+export 'holding.dart';
 export 'goal.dart' show Goal;
 export 'reminders.dart' show ReminderEvery;
 
@@ -19,6 +21,9 @@ class Item {
   /// type is given, to pick "Other assets" or "Other debts". When [kind] is
   /// given, its own type wins over [type], so an item never carries a type
   /// that disagrees with its account type.
+  ///
+  /// With a [holding], [value] should be the holding's value; [Item.held]
+  /// works it out.
   const Item({
     required this.name,
     required this.currency,
@@ -26,7 +31,24 @@ class Item {
     AssetClass? type,
     this.kind,
     bool owed = false,
+    this.holding,
   }) : _type = type ?? (owed ? AssetClass.otherDebt : AssetClass.otherAsset);
+
+  /// An item entered as a quantity and a price, worth their product.
+  Item.held({
+    required String name,
+    required String currency,
+    required Holding holding,
+    AssetClass? type,
+    AccountKind? kind,
+  }) : this(
+         name: name,
+         currency: currency,
+         value: holding.value,
+         type: type,
+         kind: kind,
+         holding: holding,
+       );
 
   Item.ofKind({
     required String name,
@@ -58,6 +80,14 @@ class Item {
   /// a UK Cash ISA, if the user picked one.
   final AccountKind? kind;
 
+  /// The weight or count held and the price of one unit, for an item
+  /// entered that way, such as 20 g of gold at ₹7,500 a gram. Null for an
+  /// item entered by value. [value] is always the holding's value.
+  final Holding? holding;
+
+  /// How the amount was entered.
+  AmountMode get mode => holding?.mode ?? AmountMode.value;
+
   /// The most specific name of the type, such as "Fixed deposit".
   String get typeLabel => kind?.label ?? type.label;
 
@@ -70,16 +100,21 @@ class Item {
   /// Matches the same item across entries.
   String get key => '${name.trim().toLowerCase()}|$currency';
 
-  /// Keeps the type and account type.
+  /// Keeps the type and account type. A new [value] drops the holding,
+  /// since the two would no longer agree.
   Item copyWith({String? name, String? currency, double? value}) => Item(
     name: name ?? this.name,
     currency: currency ?? this.currency,
     value: value ?? this.value,
     type: type,
     kind: kind,
+    holding: value == null ? holding : null,
   );
 
   /// `owed` is still written so that Worthly 1.0 reads the totals right.
+  /// `value` is always written, even with a holding, so versions before
+  /// 1.4 read the right amount. They ignore `holding`, and drop it if they
+  /// save the file.
   Map<String, dynamic> toJson() => {
     'name': name,
     'currency': currency,
@@ -87,23 +122,35 @@ class Item {
     if (owed) 'owed': true,
     'type': type.id,
     if (kind != null) 'kind': kind!.id,
+    if (holding != null) 'holding': holding!.toJson(),
   };
 
   /// A missing type (files from 1.0), or one this version doesn't know, is
   /// read as "Other assets" or "Other debts". A type that disagrees with
   /// `owed` gives way to it, so totals never change sign. An unknown
   /// account type is dropped and the stored type kept.
+  ///
+  /// A holding is kept when its unit is known and the type can be entered
+  /// that way; the value is then worked out from it, so the two always
+  /// agree. Otherwise the stored value is used, as for any other item.
   factory Item.fromJson(Map<String, dynamic> j) {
     final owed = j['owed'] as bool? ?? false;
     final kind = AccountKind.fromId(j['kind'] as String?);
     final type = kind?.type ?? AssetClass.fromId(j['type'] as String?);
     final fits = type != null && type.owed == owed;
+    final finalType = fits ? type : AssetClass.fallback(owed: owed);
+    final finalKind = fits ? kind : null;
+    final holding = Holding.fromJson(j['holding']);
+    final keep =
+        holding != null &&
+        amountModes(finalType, kind: finalKind).contains(holding.mode);
     return Item(
       name: j['name'] as String,
       currency: j['currency'] as String,
-      value: (j['value'] as num).toDouble(),
-      type: fits ? type : AssetClass.fallback(owed: owed),
-      kind: fits ? kind : null,
+      value: keep ? holding.value : (j['value'] as num).toDouble(),
+      type: finalType,
+      kind: finalKind,
+      holding: keep ? holding : null,
     );
   }
 
@@ -114,10 +161,11 @@ class Item {
       other.currency == currency &&
       other.value == value &&
       other.type == type &&
-      other.kind == kind;
+      other.kind == kind &&
+      other.holding == holding;
 
   @override
-  int get hashCode => Object.hash(name, currency, value, type, kind);
+  int get hashCode => Object.hash(name, currency, value, type, kind, holding);
 }
 
 /// Exchange rates saved with an entry.

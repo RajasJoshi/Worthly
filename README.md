@@ -21,6 +21,10 @@ balances (money in, out and market moves) and what came from exchange rates.
 - A type for each item, such as cash, stocks, retirement or a mortgage,
   plus account types from India, the UK, the US, Canada and Australia
   (fixed deposits, PPF, ISAs, 401(k)s and more)
+- Amounts entered the way each type is measured: gold and other metals
+  by weight (grams, kilograms, troy ounces or tolas) times a price, crypto
+  by coins, shares and funds by units if you like, and anything else,
+  including ISAs, pensions and other account types, by value
 - "Show in" any currency without changing your home currency
 - Indian (₹2,50,000) or international (₹250,000) grouping for rupees
 - A net worth goal, with how far along you are and, if you set a date,
@@ -127,6 +131,7 @@ Publishing a release, signing and app store notes are in
 | --- | --- |
 | Data model and JSON format | `lib/src/model.dart` |
 | Item types and account types | `lib/src/asset_class.dart` |
+| Weights, units and prices | `lib/src/holding.dart` |
 | Totals, change split, breakdown | `lib/src/calc.dart` |
 | Growth by type over a range | `lib/src/growth.dart` |
 | Yearly reports | `lib/src/yearly.dart` |
@@ -184,6 +189,27 @@ bank), so the totals by type compare across countries. To add an account
 type, add it to `accountKinds` in `lib/src/asset_class.dart`; never change
 an existing id. Items saved by Worthly 1.0 have no type and show as "Other
 assets" or "Other debts", and files written now still open in 1.0.
+
+**Weight and units.** Each type has the ways it can be entered, the first
+being where a new item starts: gold and metals by weight (or units, or
+value), crypto by coins (or value), stocks, bonds and retirement by value
+(or units), other assets by value, units or weight, and cash, property,
+vehicles and debts by value only. An account type, such as a Stocks and
+Shares ISA, a pension, PPF or a 401(k), is entered by value only whatever
+it holds, since its statement gives one balance; sovereign gold bonds are
+the exception and start with units. Digital gold, gold funds and ETFs are gold entered by value or units. An
+item entered by weight or units stores its quantity, unit and the price of
+one unit, and its value is always the quantity times the price, so every
+total, chart and report reads the value as before. A new entry carries the
+quantity and the last price forward; you type the new price. Worthly
+doesn't fetch prices: the rates it fetches have no metals, local gold
+prices differ from world prices, and asking a price service would tell it
+what you hold. The JSON keeps
+`"holding": {"quantity": 20, "unit": "g", "price": 7500}` on the item next
+to its `"value"`, left out for items entered by value. Worthly 1.3 and
+earlier read the value and ignore the rest, and drop it if they save the
+file, so those items come back as values. A unit a later version adds is
+dropped the same way, keeping the value.
 
 **Backups.** A backup is the app's JSON data. With a password, it is
 encrypted with AES-256-GCM using a key derived by PBKDF2-HMAC-SHA512

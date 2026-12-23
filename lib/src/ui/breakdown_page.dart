@@ -118,7 +118,12 @@ class _ItemTable extends StatelessWidget {
             AmountRow(
               title: Text(r.item.name),
               subtitle: AmountText(
-                '${r.item.typeLabel} · ${fmt.money(r.item.value, r.item.currency)} · ${r.item.currency}',
+                [
+                  r.item.typeLabel,
+                  ?fmt.quantity(r.item),
+                  fmt.money(r.item.value, r.item.currency),
+                  r.item.currency,
+                ].join(' · '),
                 style: TextStyle(color: c.muted),
               ),
               amount: AmountText(
