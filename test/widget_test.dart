@@ -491,8 +491,23 @@ void main() {
           current: '1.1.0',
           platform: platform,
         );
+    // On mobile data, so nothing downloads ahead.
     FakeInstaller installer() =>
-        FakeInstaller(Directory('${Directory.systemTemp.path}/worthly-none'));
+        FakeInstaller(Directory('${Directory.systemTemp.path}/worthly-none'))
+          ..metered = true;
+
+    // The overlay's progress bar can move forever, so this pumps enough
+    // frames for a page to open or close instead of waiting to settle.
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> notNow(WidgetTester tester) async {
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+    }
 
     testWidgets('the log says when a new version is out', (tester) async {
       final i = installer();
@@ -502,10 +517,11 @@ void main() {
         updates: updater(i, UpdatePlatform.linux),
       );
       expect(find.text('Worthly 1.2.0 is out.'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing, reason: 'no pop-up');
 
       await tester.tap(find.text("See what's new"));
       await tester.pumpAndSettle();
-      expect(find.text('Worthly 1.2.0'), findsOneWidget);
+      expect(find.text('Worthly 1.2.0 is out'), findsOneWidget);
       expect(find.text('A thing.'), findsOneWidget);
       expect(
         find.text('You have 1.1.0. It came out on 20 Dec 2026.'),
@@ -521,7 +537,7 @@ void main() {
       expect(find.text('Worthly 1.2.0 is out.'), findsNothing);
     });
 
-    testWidgets('download progress shows first, and on the Log when hidden', (
+    testWidgets('asks in a pop-up, then pauses the app while downloading', (
       tester,
     ) async {
       const mb = 1024 * 1024;
@@ -535,58 +551,182 @@ void main() {
       });
       final u = Updater(
         source: ReleaseSource(client: slowGitHub(apk, bytes: bytes)),
-        installer: FakeInstaller(dir),
+        installer: FakeInstaller(dir)..metered = true,
         current: '1.1.0',
         platform: UpdatePlatform.android,
       );
       await pumpApp(tester, data: sample(), updates: u);
-      await tester.tap(find.text("See what's new"));
-      await tester.pumpAndSettle();
-      expect(find.text('Update'), findsOneWidget);
+      expect(find.text('Install Worthly 1.2.0?'), findsOneWidget);
+      expect(
+        find.text(
+          'It downloads 2.0 MB first. Worthly pauses while it installs. '
+          'Your data stays.',
+        ),
+        findsOneWidget,
+      );
 
       // The download writes a real file, so it runs outside the fake clock.
-      late Future<void> run;
       await tester.runAsync(() async {
-        run = u.update();
+        await tester.tap(find.text('Install'));
         apk.add(bytes.sublist(0, mb));
         while (u.progress == 0) {
           await Future<void>.delayed(const Duration(milliseconds: 5));
         }
       });
-      await tester.pump();
-      final progress = find.text('Downloading, 1.0 MB of 2.0 MB (50%)');
-      expect(progress, findsOneWidget);
-      expect(
-        tester.getTopLeft(progress).dy,
-        lessThan(tester.getTopLeft(find.text('A thing.')).dy),
-        reason: 'progress comes before the notes',
-      );
+      await settle(tester);
+      expect(find.text('Install Worthly 1.2.0?'), findsNothing);
+      expect(find.text('Updating to Worthly 1.2.0'), findsOneWidget);
+      expect(find.text('Downloading, 1.0 MB of 2.0 MB (50%)'), findsOneWidget);
 
-      // A tap outside doesn't close it while downloading.
-      await tester.tapAt(const Offset(4, 4));
+      // Back doesn't leave it, and the app underneath can't be reached.
+      await tester.binding.handlePopRoute();
       await tester.pump();
-      expect(progress, findsOneWidget);
+      expect(find.text('Updating to Worthly 1.2.0'), findsOneWidget);
+      expect(find.text('Settings'), findsNothing);
 
-      await tester.tap(find.text('Hide'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(progress, findsNothing);
-      expect(find.text('Downloading Worthly 1.2.0, 50%'), findsOneWidget);
-
-      await tester.tap(find.text('Show'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Cancel download'));
-      await tester.pump();
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(find.text('Updating to Worthly 1.2.0'), findsNothing);
       expect(u.status, UpdateStatus.available);
-      expect(find.text('Update'), findsOneWidget);
+      expect(find.text('Worthly 1.2.0 is out.'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing, reason: 'asked once');
 
       await tester.runAsync(() async {
         apk.add(bytes.sublist(mb));
-        await apk.close();
-        await run;
+        unawaited(apk.close());
+        while (dir.existsSync() &&
+            dir.listSync(recursive: true).whereType<File>().isNotEmpty) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
       });
-      expect(dir.listSync(recursive: true).whereType<File>(), isEmpty);
+    });
+
+    testWidgets('a downloaded update installs from the pop-up', (tester) async {
+      final dir = Directory.systemTemp.createTempSync('worthly-ready');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final apk = File('${dir.path}/worthly-v1.2.0-android.apk')
+        ..writeAsBytesSync([1, 2, 3, 4, 5]);
+      final i = FakeInstaller(dir)..metered = true;
+      final u = updater(i, UpdatePlatform.android);
+      // Reading the saved file is real work, outside the fake clock.
+      await tester.runAsync(() async {
+        await u.setDownloadAhead(true);
+        await u.check();
+      });
+      await pumpApp(tester, data: sample(), updates: u);
+      expect(find.text('Worthly 1.2.0 is ready to install.'), findsOneWidget);
+      expect(
+        find.text(
+          'It is downloaded and checked. Worthly pauses while it '
+          'installs. Your data stays.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Install'));
+      await settle(tester);
+      expect(i.installed.single, apk.path);
+      expect(find.text('Installing Worthly 1.2.0'), findsOneWidget);
+      expect(find.text('Close'), findsNothing);
+
+      // Android normally closes the app by now. If not, Close appears.
+      await tester.pump(const Duration(seconds: 31));
+      expect(find.text('Close'), findsOneWidget);
+
+      i.report(InstallOutcome.storage);
+      await tester.pump();
+      expect(find.text('The update was not installed'), findsOneWidget);
+      expect(
+        find.text('There is not enough free space for the update.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Close'));
+      await settle(tester);
+      expect(find.text('The update was not installed'), findsNothing);
+      expect(find.text('Worthly 1.2.0 is ready to install.'), findsNothing);
+      expect(find.text('Worthly 1.2.0 is out.'), findsOneWidget);
+    });
+
+    testWidgets("cancelling Android's dialog closes the overlay", (
+      tester,
+    ) async {
+      final dir = Directory.systemTemp.createTempSync('worthly-ready');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      File('${dir.path}/worthly-v1.2.0-android.apk')
+          .writeAsBytesSync([1, 2, 3, 4, 5]);
+      final i = FakeInstaller(dir)..metered = true;
+      final u = updater(i, UpdatePlatform.android);
+      await tester.runAsync(() async {
+        await u.setDownloadAhead(true);
+        await u.check();
+      });
+      await pumpApp(tester, data: sample(), updates: u);
+      await tester.tap(find.text('Install'));
+      await settle(tester);
+      expect(find.text('Installing Worthly 1.2.0'), findsOneWidget);
+
+      expect(
+        find.text(
+          "Confirm the update in Android's dialog. Worthly closes while it "
+          'installs, and a notification says when it is done.',
+        ),
+        findsOneWidget,
+      );
+
+      // Android's dialog covers the app and goes away. If Android doesn't
+      // report how it ended, Close appears soon after.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Close'), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('Close'), findsOneWidget);
+
+      i.report(InstallOutcome.cancelled);
+      await settle(tester);
+      expect(find.text('Installing Worthly 1.2.0'), findsNothing);
+      expect(u.message, 'The update was cancelled.');
+    });
+
+    testWidgets('settings can turn downloading ahead off', (tester) async {
+      final i = installer();
+      final state = await pumpApp(
+        tester,
+        data: sample(),
+        updates: updater(i, UpdatePlatform.android),
+      );
+      await notNow(tester);
+      expect(i.background, isTrue);
+      await tester.tap(find.text('Settings').first);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Download updates on Wi-Fi'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Download updates on Wi-Fi'));
+      await tester.pumpAndSettle();
+      expect(state.settings.downloadUpdates, isFalse);
+      expect(i.background, isFalse);
+
+      await tester.ensureVisible(find.text('Check for updates'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Check for updates'));
+      await tester.pumpAndSettle();
+      final tile = tester.widget<SwitchListTile>(
+        find.widgetWithText(SwitchListTile, 'Download updates on Wi-Fi'),
+      );
+      expect(tile.onChanged, isNull, reason: 'needs the check on');
+      expect(tile.value, isFalse);
+    });
+
+    testWidgets('no download setting on a computer', (tester) async {
+      await pumpApp(
+        tester,
+        data: sample(),
+        updates: updater(installer(), UpdatePlatform.linux),
+      );
+      await tester.tap(find.text('Settings').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Check for updates'), findsOneWidget);
+      expect(find.text('Download updates on Wi-Fi'), findsNothing);
     });
 
     testWidgets('settings can turn the check off', (tester) async {
@@ -595,6 +735,7 @@ void main() {
         data: sample(),
         updates: updater(installer(), UpdatePlatform.android),
       );
+      await notNow(tester);
       await tester.tap(find.text('Settings').first);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Check for updates'));

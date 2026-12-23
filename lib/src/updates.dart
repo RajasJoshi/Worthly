@@ -5,6 +5,13 @@
 /// on Android, downloads the new APK, checks it and hands it to Android's
 /// installer. On Windows, macOS and Linux it opens the release page.
 ///
+/// On Android the app asks before it installs: a pop-up offers the new
+/// version, and once the user says yes, a full-screen overlay pauses the
+/// app while the update is downloaded, checked and installed. With
+/// downloads ahead on, the app and a daily background job download a new
+/// release on Wi-Fi beforehand, so installing is quick. Neither installs
+/// without the user's yes. See android/app/src/main/kotlin/.../AutoUpdates.kt.
+///
 /// The check asks GitHub's API for the latest published release. The
 /// request carries nothing about the user or their data: GitHub sees the
 /// IP address it comes from, as any web server would.
@@ -459,6 +466,21 @@ class ReleaseSource {
   void close() => _client.close();
 }
 
+/// Whether [file] exists with [size] bytes and the SHA-256 [sha256].
+Future<bool> fileMatches(File file, int size, String sha256) async {
+  try {
+    if (!file.existsSync() || file.lengthSync() != size) return false;
+    final hash = Sha256().toSync().newHashSink();
+    await for (final chunk in file.openRead()) {
+      hash.add(chunk);
+    }
+    hash.close();
+    return _hex((await hash.hash()).bytes) == sha256.toLowerCase();
+  } on FileSystemException {
+    return false;
+  }
+}
+
 String _hex(List<int> bytes) =>
     bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
@@ -499,8 +521,17 @@ abstract class UpdateInstaller {
   /// Whether Worthly may install apps right now (Android only).
   Future<bool> canInstall();
 
-  /// Hands the APK at [path] to Android's installer.
+  /// Hands the APK at [path] to Android's installer, which shows its
+  /// standard dialog asking the user to confirm the update.
   Future<InstallStart> install(String path);
+
+  /// Whether the network in use may cost money, such as mobile data.
+  /// True when it can't tell.
+  Future<bool> meteredNetwork();
+
+  /// Turns the daily background download on or off (Android only). It
+  /// never installs.
+  Future<void> setBackgroundDownloads(bool on);
 
   /// What the installer reports later, after [install] answered
   /// [InstallStart.started].
@@ -526,6 +557,10 @@ enum UpdateStatus {
   /// A newer release is out: [Updater.release].
   available,
   downloading,
+
+  /// The update is downloaded and checked, and waits for the user to
+  /// install it.
+  ready,
 
   /// Android has the update and asks the user to confirm.
   installing,
@@ -582,14 +617,27 @@ class Updater extends ChangeNotifier {
   /// The user closed the notice for [release]. It shows again next start.
   bool dismissed = false;
 
+  /// Whether to download a new release before the user asks for it, on
+  /// networks that don't cost money. Set with [setDownloadAhead].
+  bool downloadAhead = false;
+
+  /// The pop-up for [release] was shown, or the user acted on it. It shows
+  /// again after the next check that finds the release.
+  bool _asked = false;
+
+  /// The user said yes to installing: the overlay shows until the install
+  /// starts, fails or is cancelled.
+  bool _confirmed = false;
+
   /// A checked download waiting to be installed.
   File? _apk;
 
   /// Counts downloads, so one that was cancelled can tell.
   int _attempt = 0;
 
-  /// The download under way or being wound up after a cancel. A new one
-  /// waits for it, so the old one can't delete the new one's file.
+  /// The download under way or being wound up after a cancel, null when
+  /// there is none. A new one waits for it, so the old one can't delete the
+  /// new one's file.
   Future<void>? _download;
 
   /// Whether this platform installs updates in the app. Elsewhere the
@@ -605,6 +653,41 @@ class Updater extends ChangeNotifier {
   /// shows there, so its progress can be seen when the dialog is closed.
   bool get showNotice =>
       release != null && (!dismissed || status == UpdateStatus.downloading);
+
+  /// Whether to ask the user, in a pop-up, to install [release] (Android
+  /// only). Call [markAsked] when showing it.
+  bool get shouldAsk =>
+      installsHere &&
+      release != null &&
+      !_asked &&
+      !dismissed &&
+      !_confirmed &&
+      (status == UpdateStatus.available ||
+          status == UpdateStatus.ready ||
+          status == UpdateStatus.downloading);
+
+  void markAsked() => _asked = true;
+
+  /// Whether the full-screen overlay covers and pauses the app: from the
+  /// user's yes until the install starts, or until a failure was seen.
+  bool get pausing =>
+      _confirmed &&
+      (status == UpdateStatus.downloading ||
+          status == UpdateStatus.installing ||
+          status == UpdateStatus.needsPermission ||
+          status == UpdateStatus.failed);
+
+  /// Closes the overlay after a failure, or while Android waits for the
+  /// user to allow installs. The update stays on offer.
+  void closeOverlay() {
+    if (!_confirmed) return;
+    _confirmed = false;
+    if (status == UpdateStatus.needsPermission) {
+      _set(UpdateStatus.available, message: 'The update was not installed.');
+    } else {
+      notifyListeners();
+    }
+  }
 
   void _set(UpdateStatus s, {String? message}) {
     status = s;
@@ -625,7 +708,13 @@ class Updater extends ChangeNotifier {
           _apk = null;
         }
         release = r;
-        _set(UpdateStatus.available);
+        _asked = false;
+        if (_apk != null && _apk!.existsSync()) {
+          _set(UpdateStatus.ready);
+        } else {
+          _set(UpdateStatus.available);
+          if (downloadAhead) await _prefetch();
+        }
       } else {
         release = null;
         _set(UpdateStatus.upToDate);
@@ -646,6 +735,33 @@ class Updater extends ChangeNotifier {
     await check();
   }
 
+  /// Turns downloading ahead on or off, here and in Android's background
+  /// job. Turning it on downloads an update that is already on offer.
+  Future<void> setDownloadAhead(bool on) async {
+    downloadAhead = on;
+    if (!installsHere) return;
+    try {
+      await installer.setBackgroundDownloads(on);
+    } catch (_) {
+      // The app still downloads ahead while it is open.
+    }
+    if (on && status == UpdateStatus.available) await _prefetch();
+  }
+
+  /// Downloads the update without installing it, when downloading ahead is
+  /// on. On a network that may cost money it only picks up a download that
+  /// is already saved, such as one the background job left.
+  Future<void> _prefetch() async {
+    if (!downloadAhead || !installsHere) return;
+    bool metered;
+    try {
+      metered = await installer.meteredNetwork();
+    } catch (_) {
+      metered = true;
+    }
+    await _get(install: false, onlyIfSaved: metered);
+  }
+
   /// Hides the notice until the next start, or until a newer release.
   void dismiss() {
     dismissed = true;
@@ -655,65 +771,122 @@ class Updater extends ChangeNotifier {
   /// Forgets the release, when checking is turned off.
   void clear() {
     if (busy) return;
+    _confirmed = false;
     release = null;
     message = null;
     lastChecked = null;
     _set(UpdateStatus.idle);
   }
 
-  /// On Android, downloads the update, checks it against the release's
-  /// SHA256SUMS.txt and hands it to Android's installer, which asks the
-  /// user to confirm. Elsewhere, opens the release page.
+  /// The user's yes. On Android, the overlay pauses the app while the
+  /// update is downloaded (unless it already is), checked against the
+  /// release's SHA256SUMS.txt and handed to Android's installer. A
+  /// download ahead that is under way carries on and installs when done.
+  /// Elsewhere, opens the release page.
   Future<void> update() async {
+    if (release == null) return;
+    final downloading = status == UpdateStatus.downloading;
+    if (busy && !downloading) return;
+    _asked = true;
+    if (installsHere) _confirmed = true;
+    if (downloading) {
+      notifyListeners();
+      return;
+    }
+    await _get(install: true);
+  }
+
+  /// Gets the checked APK, from an earlier download when it is still there,
+  /// then installs it or, when [install] is false, leaves it ready. With
+  /// [onlyIfSaved] it downloads nothing.
+  Future<void> _get({required bool install, bool onlyIfSaved = false}) async {
     final r = release;
     if (r == null || busy) return;
     final asset = installsHere ? r.assetFor(platform!) : null;
     final sums = r.checksums;
     if (asset == null || sums == null) {
-      await installer.openPage(r.page);
+      if (install) {
+        _confirmed = false;
+        notifyListeners();
+        await installer.openPage(r.page);
+      }
       return;
     }
-    if (_apk != null && _apk!.existsSync()) {
-      await _install();
-      return;
-    }
-    await _download;
+    // A download under way is finished first, so the old one can't delete
+    // the new one's file, and an automatic one that just finished is used.
+    final earlier = _download;
+    if (earlier != null) await earlier;
     if (busy || release != r) return;
+    if (_apk != null && _apk!.existsSync()) {
+      install || _confirmed ? await _install() : _set(UpdateStatus.ready);
+      return;
+    }
     final attempt = ++_attempt;
     bool stale() => attempt != _attempt;
     progress = 0;
-    _set(UpdateStatus.downloading);
-    final run = _fetch(asset, sums, stale);
-    _download = run.then<void>((_) {}, onError: (Object _) {});
-    final File file;
+    // An automatic download shows only once bytes start to arrive, so a
+    // saved file or a skipped download doesn't flash a progress bar.
+    if (install) _set(UpdateStatus.downloading);
+    final run = _fetch(
+      asset,
+      sums,
+      stale,
+      onlyIfSaved: onlyIfSaved,
+      starting: () {
+        if (!stale() && status != UpdateStatus.downloading) {
+          _set(UpdateStatus.downloading);
+        }
+      },
+    );
+    late final Future<void> winding;
+    winding = run.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
+      if (identical(_download, winding)) _download = null;
+    });
+    _download = winding;
+    final File? file;
     try {
       file = await run;
     } on UpdateException catch (e) {
-      if (!stale()) _set(UpdateStatus.failed, message: e.message);
+      if (!stale()) _failed(e.message, wanted: install || _confirmed);
       return;
     } on FileSystemException {
       if (!stale()) {
-        _set(
-          UpdateStatus.failed,
-          message: 'Could not save the update. Check that there is free space.',
+        _failed(
+          'Could not save the update. Check that there is free space.',
+          wanted: install || _confirmed,
         );
       }
       return;
     }
     if (stale()) {
       // Cancelled just as it finished.
-      if (file.existsSync()) await file.delete();
+      if (file != null && file.existsSync()) await file.delete();
+      return;
+    }
+    if (file == null) {
+      // Nothing saved, and downloading had to wait for a free network.
+      if (status != UpdateStatus.available) _set(UpdateStatus.available);
       return;
     }
     _apk = file;
-    await _install();
+    install || _confirmed ? await _install() : _set(UpdateStatus.ready);
   }
 
-  Future<File> _fetch(
+  /// A failed download the user asked for shows as failed, in the overlay.
+  /// One that was only ahead of time leaves the update on offer.
+  void _failed(String text, {required bool wanted}) => wanted
+      ? _set(UpdateStatus.failed, message: text)
+      : _set(UpdateStatus.available, message: text);
+
+  /// The checked APK: the saved one when its size and SHA-256 still match,
+  /// otherwise a new download. Null when [onlyIfSaved] and none is saved.
+  Future<File?> _fetch(
     ReleaseAsset asset,
     ReleaseAsset sums,
-    bool Function() stale,
-  ) async {
+    bool Function() stale, {
+    bool onlyIfSaved = false,
+    void Function()? starting,
+  }) async {
     final expected = parseChecksums(await source.fetchText(sums))[asset.name];
     if (stale()) throw const DownloadCancelled();
     if (expected == null) {
@@ -721,6 +894,10 @@ class Updater extends ChangeNotifier {
     }
     final dir = await installer.downloadDir();
     final file = File('${dir.path}${Platform.pathSeparator}${asset.name}');
+    if (await fileMatches(file, asset.size, expected)) return file;
+    if (onlyIfSaved) return null;
+    if (stale()) throw const DownloadCancelled();
+    starting?.call();
     await source.download(
       asset,
       file,
@@ -739,6 +916,7 @@ class Updater extends ChangeNotifier {
   void cancel() {
     if (status != UpdateStatus.downloading) return;
     _attempt++;
+    _confirmed = false;
     progress = 0;
     _set(UpdateStatus.available);
   }
@@ -772,6 +950,7 @@ class Updater extends ChangeNotifier {
       if (await installer.canInstall()) {
         await _install();
       } else {
+        _confirmed = false;
         _set(
           UpdateStatus.available,
           message:
@@ -787,6 +966,7 @@ class Updater extends ChangeNotifier {
   void _onOutcome(InstallOutcome o) {
     switch (o) {
       case InstallOutcome.cancelled:
+        _confirmed = false;
         _set(UpdateStatus.available, message: 'The update was cancelled.');
       case InstallOutcome.conflict:
         _set(
@@ -821,14 +1001,35 @@ class Updater extends ChangeNotifier {
     }
   }
 
-  /// Deletes downloads left from an earlier start.
+  /// Deletes downloads left from an earlier start, except an APK of a
+  /// release newer than this one, which the next check can use instead of
+  /// downloading again. A partial download younger than an hour may still
+  /// be under way in the background job, so it stays too.
   Future<void> cleanUp() async {
     try {
       final dir = await installer.downloadDir();
-      if (dir.existsSync()) await dir.delete(recursive: true);
+      if (!dir.existsSync()) return;
+      for (final f in dir.listSync()) {
+        final name = f.uri.pathSegments.lastWhere((p) => p.isNotEmpty);
+        if (f is File && _keep(name, f)) continue;
+        await f.delete(recursive: true);
+      }
     } catch (_) {
       // A leftover file only takes space; the next start tries again.
     }
+  }
+
+  bool _keep(String name, File f) {
+    if (name.endsWith('.part')) {
+      return clock().difference(f.lastModifiedSync()) <
+          const Duration(hours: 1);
+    }
+    final p = platform;
+    if (p == null || !name.endsWith(p.suffix)) return false;
+    final tag = name.substring(0, name.length - p.suffix.length);
+    if (!tag.startsWith('worthly-')) return false;
+    final v = Version.tryParse(tag.substring('worthly-'.length));
+    return v != null && v > current;
   }
 
   @override

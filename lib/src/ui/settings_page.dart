@@ -185,6 +185,20 @@ class SettingsPage extends StatelessWidget {
                     value: s.checkForUpdates,
                     onChanged: (v) => set(s.copyWith(checkForUpdates: v)),
                   ),
+                  if (state.updates!.installsHere)
+                    SwitchListTile(
+                      title: const Text('Download updates on Wi-Fi'),
+                      subtitle: Text(
+                        'Downloads a new version before you install it, so '
+                        'installing is quick. Worthly always asks before it '
+                        'installs.',
+                        style: muted,
+                      ),
+                      value: s.checkForUpdates && s.downloadUpdates,
+                      onChanged: s.checkForUpdates
+                          ? (v) => set(s.copyWith(downloadUpdates: v))
+                          : null,
+                    ),
                 ],
               ],
             ),

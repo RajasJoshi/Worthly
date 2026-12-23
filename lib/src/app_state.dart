@@ -80,6 +80,9 @@ class AppState extends ChangeNotifier {
     final u = updates;
     if (u != null) {
       await u.cleanUp();
+      await u.setDownloadAhead(
+        settings.checkForUpdates && settings.downloadUpdates,
+      );
       if (settings.checkForUpdates) unawaited(u.check());
     }
   }
@@ -158,6 +161,11 @@ class AppState extends ChangeNotifier {
     final checks = next.checkForUpdates;
     final checkedBefore = settings.checkForUpdates;
     await _commit(data.copyWith(settings: next));
+    final u = updates;
+    final ahead = checks && next.downloadUpdates;
+    if (u != null && ahead != u.downloadAhead) {
+      unawaited(u.setDownloadAhead(ahead));
+    }
     if (checks && !checkedBefore) {
       unawaited(updates?.check());
     } else if (!checks && checkedBefore) {
@@ -287,7 +295,7 @@ class AppState extends ChangeNotifier {
   );
 
   /// Replaces all data with [backup]. A copy of the current data is saved
-  /// first. The lock and update check settings belong to this device and
+  /// first. The lock and update settings belong to this device and
   /// are kept.
   Future<String?> restore(AppData backup) async {
     String? copy;
@@ -300,6 +308,7 @@ class AppState extends ChangeNotifier {
         settings: backup.settings.copyWith(
           lockApp: settings.lockApp,
           checkForUpdates: settings.checkForUpdates,
+          downloadUpdates: settings.downloadUpdates,
         ),
       ),
       changed: false,

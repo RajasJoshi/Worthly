@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:worthly/src/app_state.dart';
 import 'package:worthly/src/config.dart';
+import 'package:worthly/src/model.dart';
 import 'package:worthly/src/rates.dart';
 import 'package:worthly/src/storage.dart';
 import 'package:worthly/src/updates.dart';
@@ -464,15 +465,247 @@ void main() {
       expect(u.showNotice, isTrue);
       u.cancel();
       expect(u.showNotice, isFalse);
+      // The download may not have started reading the file yet.
       apk.add(bytes);
-      await apk.close();
+      unawaited(apk.close());
       await run;
     });
 
-    test('cleanUp deletes old downloads', () async {
+    test('cleanUp deletes old downloads and keeps a newer release', () async {
       File('${tmp.path}/old.apk').writeAsBytesSync([1]);
+      File('${tmp.path}/worthly-v1.1.0-android.apk').writeAsBytesSync([1]);
+      File('${tmp.path}/worthly-v1.2.0-android.apk').writeAsBytesSync([1]);
+      File('${tmp.path}/worthly-v1.2.0-linux-x64.tar.gz').writeAsBytesSync([1]);
+      final stale = File('${tmp.path}/worthly-v1.3.0-android.apk.part')
+        ..writeAsBytesSync([1])
+        ..setLastModifiedSync(
+          DateTime.now().subtract(const Duration(hours: 2)),
+        );
+      File('${tmp.path}/worthly-v1.4.0-android.apk.part').writeAsBytesSync([1]);
+      Directory('${tmp.path}/sub').createSync();
       await updater().cleanUp();
-      expect(tmp.existsSync(), isFalse);
+      expect(stale.existsSync(), isFalse);
+      expect(tmp.listSync().map((f) => f.uri.pathSegments.last).toSet(), {
+        'worthly-v1.2.0-android.apk',
+        'worthly-v1.4.0-android.apk.part',
+      });
+    });
+  });
+
+  test('downloading ahead is on unless turned off', () {
+    expect(const Settings().downloadUpdates, isTrue);
+    expect(
+      Settings.fromJson(const <String, dynamic>{}).downloadUpdates,
+      isTrue,
+      reason: 'older files',
+    );
+    final off = const Settings(downloadUpdates: false).toJson();
+    expect(off['downloadUpdates'], isFalse);
+    expect(Settings.fromJson(off).downloadUpdates, isFalse);
+  });
+
+  group('asking first', () {
+    test('asks once per check on Android, never on a computer', () async {
+      final u = updater();
+      await u.check();
+      expect(u.shouldAsk, isTrue);
+      u.markAsked();
+      expect(u.shouldAsk, isFalse);
+      await u.check();
+      expect(u.shouldAsk, isTrue, reason: 'a later check asks again');
+      u.dismiss();
+      expect(u.shouldAsk, isFalse, reason: 'the notice was closed');
+
+      final desktop = updater(platform: UpdatePlatform.linux);
+      await desktop.check();
+      expect(desktop.shouldAsk, isFalse);
+    });
+
+    test('the overlay shows from yes until the install starts', () async {
+      final i = FakeInstaller(tmp);
+      final u = updater(installer: i);
+      await u.check();
+      expect(u.pausing, isFalse);
+      final run = u.update();
+      expect(u.pausing, isTrue);
+      expect(u.shouldAsk, isFalse);
+      await run;
+      expect(u.status, UpdateStatus.installing);
+      expect(u.pausing, isTrue);
+
+      i.report(InstallOutcome.cancelled);
+      await pumpEventQueue();
+      expect(u.pausing, isFalse);
+      expect(u.status, UpdateStatus.available);
+    });
+
+    test('a failure stays in the overlay until closed', () async {
+      final u = updater(
+        client: fakeGitHub(sums: '${'0' * 64}  worthly-v1.2.0-android.apk\n'),
+      );
+      await u.check();
+      await u.update();
+      expect(u.status, UpdateStatus.failed);
+      expect(u.pausing, isTrue);
+      u.closeOverlay();
+      expect(u.pausing, isFalse);
+      expect(u.status, UpdateStatus.failed);
+    });
+
+    test('closing the overlay while waiting for permission', () async {
+      final i = FakeInstaller(tmp)..allowed = false;
+      final u = updater(installer: i);
+      await u.check();
+      await u.update();
+      expect(u.status, UpdateStatus.needsPermission);
+      expect(u.pausing, isTrue);
+      u.closeOverlay();
+      expect(u.pausing, isFalse);
+      expect(u.status, UpdateStatus.available);
+      expect(i.installed, isEmpty);
+    });
+
+    test('cancelling the download closes the overlay', () async {
+      final bytes = List<int>.generate(10, (i) => i);
+      final apk = StreamController<List<int>>();
+      final u = updater(client: slowGitHub(apk, bytes: bytes));
+      await u.check();
+      final run = u.update();
+      expect(u.pausing, isTrue);
+      u.cancel();
+      expect(u.pausing, isFalse);
+      apk.add(bytes);
+      unawaited(apk.close());
+      await run;
+    });
+
+    test('yes during a download ahead installs when it finishes', () async {
+      final bytes = List<int>.generate(10, (i) => i);
+      final apk = StreamController<List<int>>();
+      final i = FakeInstaller(tmp);
+      final u = updater(
+        installer: i,
+        client: slowGitHub(apk, bytes: bytes),
+      );
+      await u.setDownloadAhead(true);
+      final checking = u.check();
+      while (u.status != UpdateStatus.downloading) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(u.pausing, isFalse, reason: 'downloading ahead is quiet');
+      expect(u.shouldAsk, isTrue);
+      await u.update();
+      expect(u.pausing, isTrue);
+      apk.add(bytes);
+      await apk.close();
+      await checking;
+      expect(i.installed, hasLength(1));
+      expect(u.status, UpdateStatus.installing);
+    });
+  });
+
+  group('downloading ahead', () {
+    const apk = [1, 2, 3, 4, 5];
+    File saved() => File('${tmp.path}/worthly-v1.2.0-android.apk');
+
+    test('downloads by itself, then waits for the user', () async {
+      final i = FakeInstaller(tmp);
+      final u = updater(installer: i);
+      await u.setDownloadAhead(true);
+      expect(i.background, isTrue, reason: 'the background job is on');
+      await u.check();
+      expect(u.status, UpdateStatus.ready);
+      expect(saved().readAsBytesSync(), apk);
+      expect(i.installed, isEmpty, reason: 'never installs while open');
+
+      await u.update();
+      expect(i.installed.single, saved().path);
+      expect(u.status, UpdateStatus.installing);
+    });
+
+    test('wait for a free network to download', () async {
+      final log = <Uri>[];
+      final i = FakeInstaller(tmp)..metered = true;
+      final u = updater(
+        installer: i,
+        client: fakeGitHub(log: log),
+      );
+      await u.setDownloadAhead(true);
+      await u.check();
+      expect(u.status, UpdateStatus.available);
+      expect(u.message, isNull);
+      expect(log.where((l) => l.path.endsWith('.apk')), isEmpty);
+    });
+
+    test('use a download that is already saved, on any network', () async {
+      saved().writeAsBytesSync(apk);
+      final log = <Uri>[];
+      final i = FakeInstaller(tmp)..metered = true;
+      final u = updater(
+        installer: i,
+        client: fakeGitHub(log: log),
+      );
+      await u.setDownloadAhead(true);
+      await u.check();
+      expect(u.status, UpdateStatus.ready);
+      expect(log.where((l) => l.path.endsWith('.apk')), isEmpty);
+    });
+
+    test('download again over a saved file that does not match', () async {
+      saved().writeAsBytesSync([9, 9, 9, 9, 9]);
+      final u = updater();
+      await u.setDownloadAhead(true);
+      await u.check();
+      expect(u.status, UpdateStatus.ready);
+      expect(saved().readAsBytesSync(), apk);
+    });
+
+    test('a failed download leaves the update on offer', () async {
+      final u = updater(
+        client: fakeGitHub(sums: '${'0' * 64}  worthly-v1.2.0-android.apk\n'),
+      );
+      await u.setDownloadAhead(true);
+      await u.check();
+      expect(u.status, UpdateStatus.available);
+      expect(u.message, contains('checksum'));
+      expect(saved().existsSync(), isFalse);
+    });
+
+    test('turned off, only the user starts a download', () async {
+      final i = FakeInstaller(tmp);
+      final u = updater(installer: i);
+      await u.setDownloadAhead(false);
+      expect(i.background, isFalse);
+      await u.check();
+      expect(u.status, UpdateStatus.available);
+      expect(saved().existsSync(), isFalse);
+
+      await u.setDownloadAhead(true);
+      expect(u.status, UpdateStatus.ready, reason: 'turning on downloads');
+    });
+
+    test('a manual update uses the saved download', () async {
+      saved().writeAsBytesSync(apk);
+      final log = <Uri>[];
+      final i = FakeInstaller(tmp);
+      final u = updater(
+        installer: i,
+        client: fakeGitHub(log: log),
+      );
+      await u.check();
+      await u.update();
+      expect(i.installed.single, saved().path);
+      expect(log.where((l) => l.path.endsWith('.apk')), isEmpty);
+    });
+
+    test('leave computers alone', () async {
+      final i = FakeInstaller(tmp);
+      final u = updater(installer: i, platform: UpdatePlatform.linux);
+      await u.setDownloadAhead(true);
+      await u.check();
+      expect(i.background, isNull);
+      expect(u.status, UpdateStatus.available);
+      expect(tmp.listSync(), isEmpty);
     });
   });
 
@@ -486,29 +719,67 @@ void main() {
 
     test('checks when the app opens, unless turned off', () async {
       final log = <Uri>[];
-      final s = stateWith(updater(client: fakeGitHub(log: log)));
+      // On mobile data, so no download ahead keeps the updater busy.
+      final s = stateWith(
+        updater(
+          client: fakeGitHub(log: log),
+          installer: FakeInstaller(tmp)..metered = true,
+        ),
+      );
+      bool check(Uri u) => u.path.endsWith('/releases/latest');
       await s.init();
       await pumpEventQueue();
-      expect(log, hasLength(1));
+      expect(log.where(check), hasLength(1));
       expect(s.updates!.release, isNotNull);
+      log.clear();
 
       await s.updateSettings(s.settings.copyWith(checkForUpdates: false));
       expect(s.updates!.release, isNull);
       s.resumed();
       await pumpEventQueue();
-      expect(log, hasLength(1), reason: 'no check while turned off');
+      expect(log, isEmpty, reason: 'no check while turned off');
 
       await s.updateSettings(s.settings.copyWith(checkForUpdates: true));
       await pumpEventQueue();
-      expect(log, hasLength(2), reason: 'turning it on checks at once');
+      expect(log.where(check), hasLength(1), reason: 'turning it on checks');
+    });
+
+    test('downloading ahead follows both settings', () async {
+      final i = FakeInstaller(tmp);
+      final s = stateWith(updater(installer: i));
+      await s.init();
+      await pumpEventQueue();
+      expect(i.background, isTrue, reason: 'on by default');
+      expect(s.updates!.downloadAhead, isTrue);
+
+      await s.updateSettings(s.settings.copyWith(downloadUpdates: false));
+      expect(i.background, isFalse);
+
+      await s.updateSettings(s.settings.copyWith(downloadUpdates: true));
+      expect(i.background, isTrue);
+
+      await s.updateSettings(s.settings.copyWith(checkForUpdates: false));
+      expect(i.background, isFalse, reason: 'no checks, no updates');
+      expect(s.settings.downloadUpdates, isTrue);
     });
 
     test('restoring a backup keeps the setting of this device', () async {
       final s = stateWith(updater());
       await s.init();
-      await s.updateSettings(s.settings.copyWith(checkForUpdates: false));
-      await s.restore(s.data.copyWith(entries: []));
+      await s.updateSettings(
+        s.settings.copyWith(checkForUpdates: false, downloadUpdates: false),
+      );
+      await s.restore(
+        s.data.copyWith(
+          entries: [],
+          settings: s.settings.copyWith(
+            checkForUpdates: true,
+            downloadUpdates: true,
+          ),
+        ),
+      );
       expect(s.settings.checkForUpdates, isFalse);
+      expect(s.settings.downloadUpdates, isFalse);
     });
   });
 }
