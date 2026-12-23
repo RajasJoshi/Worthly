@@ -20,7 +20,7 @@
 
 The copies on the GitHub release check for a newer release when they open
 (Settings > App > Check for updates turns it off). The app asks
-`https://api.github.com/repos/RajasJoshi/worthly/releases/latest`, which
+`https://api.github.com/repos/RajasJoshi/Worthly/releases/latest`, which
 skips drafts and pre-releases, and compares the tag with its own version.
 
 - **Android** downloads `worthly-<tag>-android.apk`, checks its size and
@@ -187,7 +187,7 @@ and Android checks the app's signature.
 ## Before the first public release
 
 - **Repository links.** `sourceCodeUrl` and `reportProblemUrl` in
-  `lib/src/config.dart` point to `https://github.com/RajasJoshi/worthly`
+  `lib/src/config.dart` point to `https://github.com/RajasJoshi/Worthly`
   and its issues page. Change them if the repository lives elsewhere.
 - **App ID.** The ID is `io.github.rajasjoshi.worthly`. App stores treat
   the ID as permanent, so keep it once the app is published. It appears in

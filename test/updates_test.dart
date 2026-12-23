@@ -97,6 +97,29 @@ void main() {
       expect(escaped.assets, isEmpty);
     });
 
+    test('takes the repository name in any case', () {
+      // GitHub answers with the name as it is spelled now: the repository
+      // was renamed from worthly to Worthly after 1.1.0.
+      for (final base in [
+        'https://github.com/rajasjoshi/worthly/releases',
+        'https://github.com/RajasJoshi/Worthly/releases',
+        'https://github.com/RAJASJOSHI/WORTHLY/releases',
+      ]) {
+        final r = parseRelease(
+          releaseJson(downloadBase: '$base/download', page: '$base/tag/v1.2.0'),
+        );
+        expect(r.assetFor(UpdatePlatform.android), isNotNull, reason: base);
+        expect(r.page, Uri.parse('$base/tag/v1.2.0'), reason: base);
+      }
+      final other = parseRelease(
+        releaseJson(
+          downloadBase:
+              'https://github.com/RajasJoshi/Worthly2/releases/download',
+        ),
+      );
+      expect(other.assets, isEmpty);
+    });
+
     test('refuses answers it cannot read', () {
       expect(() => parseRelease('nope'), throwsA(isA<UpdateException>()));
       expect(

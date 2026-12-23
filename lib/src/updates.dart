@@ -234,11 +234,16 @@ Release parseRelease(String body) {
   }
 }
 
-bool _isOurPage(Uri u) =>
-    u.isScheme('https') && '$u'.startsWith('$releasesUrl/');
+bool _isOurPage(Uri u) => _under(u, '$releasesUrl/');
 
-bool _isOurDownload(Uri u) =>
-    u.isScheme('https') && '$u'.startsWith('$releasesUrl/download/');
+bool _isOurDownload(Uri u) => _under(u, '$releasesUrl/download/');
+
+/// Whether [u] is an https address under [prefix]. GitHub's names ignore
+/// case, and its answers use the repository's name as it is spelled now,
+/// so github.com/RajasJoshi/Worthly and github.com/rajasjoshi/worthly are
+/// the same place.
+bool _under(Uri u, String prefix) =>
+    u.isScheme('https') && '$u'.toLowerCase().startsWith(prefix.toLowerCase());
 
 /// Reads a SHA256SUMS.txt file (`<hash>  <name>` per line, as `sha256sum`
 /// writes it) into a map from file name to lower-case hash.
