@@ -36,14 +36,25 @@ AppData largeSample() => AppData(
     ], id: 'a'),
     entry(
       DateTime(2026, 11, 1),
-      const [
-        Item(name: 'HDFC PPF account', currency: 'INR', value: 2750000),
-        Item(name: 'Savings', currency: 'EUR', value: 120000),
-        Item(
+      [
+        const Item(name: 'HDFC PPF account', currency: 'INR', value: 2750000),
+        const Item(name: 'Savings', currency: 'EUR', value: 120000),
+        const Item(
           name: 'Home loan',
           currency: 'INR',
           value: 4500000,
           type: AssetClass.loan,
+        ),
+        // Gold by weight, with its weight and price fields.
+        Item.held(
+          name: 'Gold bangles',
+          currency: 'INR',
+          holding: const Holding(
+            quantity: 125.75,
+            unit: QuantityUnit.tola,
+            price: 112345.5,
+          ),
+          type: AssetClass.metals,
         ),
       ],
       rates: usdBase(eur: 1.10),

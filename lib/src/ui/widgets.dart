@@ -51,6 +51,19 @@ class Fmt {
 
   String money(double v, String currency) =>
       state.hidden ? mask : formatMoney(v, currency, indian: state.indian);
+
+  /// How much of [item] is held, such as "20 g", or null for an item
+  /// entered by value.
+  String? quantity(Item item) => switch (item.holding) {
+    null => null,
+    _ when state.hidden => mask,
+    final h => formatQuantity(
+      h.quantity,
+      h.unit,
+      item.type,
+      indian: state.indian && item.currency == 'INR',
+    ),
+  };
 }
 
 /// [text] as screen readers should say it: "hidden" for each hidden
