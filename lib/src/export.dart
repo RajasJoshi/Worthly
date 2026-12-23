@@ -23,11 +23,16 @@ class ExportTable {
 }
 
 /// Once some entry has money added, two more columns follow the others:
-/// the money added and its currency, on each entry's first row. Files from
-/// people who don't use money added stay as they were.
+/// the money added and its currency, on each entry's first row. Once some
+/// item is entered by weight or units, three more come last: the quantity,
+/// its unit and the price of one unit, filled for those items only. Files
+/// from people who use neither stay as they were.
 ExportTable exportTable(AppData data) {
   final home = data.settings.homeCurrency ?? 'USD';
   final withAdded = anyMoneyAdded(data.entries);
+  final withHoldings = data.entries.any(
+    (e) => e.items.any((i) => i.holding != null),
+  );
   return ExportTable(
     [
       'Date',
@@ -39,6 +44,7 @@ ExportTable exportTable(AppData data) {
       'I owe this',
       'Value in $home',
       if (withAdded) ...['Money added', 'Money added currency'],
+      if (withHoldings) ...['Quantity', 'Unit', 'Price per unit'],
     ],
     [
       for (final e in data.entries)
@@ -58,6 +64,11 @@ ExportTable exportTable(AppData data) {
             if (withAdded) ...[
               if (n == 0) e.added?.amount else null,
               if (n == 0) e.added?.currency else null,
+            ],
+            if (withHoldings) ...[
+              i.holding?.quantity,
+              i.holding?.unit.label,
+              i.holding?.price,
             ],
           ],
     ],

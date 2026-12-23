@@ -233,10 +233,40 @@ class _ImportPageState extends State<ImportPage> {
                     : null,
               ),
             ),
+          _field(
+            'Quantity',
+            DropdownButtonFormField<int>(
+              isExpanded: true,
+              initialValue: m.quantity,
+              items: _columns(none: 'Not in file'),
+              onChanged: (v) => setState(() => m = m.copyWith(quantity: v)),
+            ),
+          ),
+          if (m.quantity >= 0) ...[
+            _field(
+              'Unit',
+              DropdownButtonFormField<int>(
+                isExpanded: true,
+                initialValue: m.unit,
+                items: _columns(none: 'Units for all rows'),
+                onChanged: (v) => setState(() => m = m.copyWith(unit: v)),
+              ),
+            ),
+            _field(
+              'Price per unit',
+              DropdownButtonFormField<int>(
+                isExpanded: true,
+                initialValue: m.price,
+                items: _columns(none: 'Choose a column'),
+                onChanged: (v) => setState(() => m = m.copyWith(price: v)),
+              ),
+            ),
+          ],
           Text(
             'A negative value, yes in the “I owe this” column, or a debt type such as Mortgage is read as something you owe. '
             'Types are matched by words like Savings, Stocks, Gold or Home loan, and account types by names like FD, PPF, Cash ISA or 401(k). Anything else becomes Other. '
-            'Money added is the new money put in since the entry before, and any row of a date can give it.',
+            'Money added is the new money put in since the entry before, and any row of a date can give it. '
+            'A quantity and a price, such as 20 grams of gold at 7,500 a gram, are kept for gold, crypto, stocks and other types that can be entered that way, and the value is worked out from them. Units can be grams, kilograms, troy ounces, tolas or units.',
             style: TextStyle(color: c.muted, fontSize: 13),
           ),
           const SizedBox(height: 16),
@@ -260,6 +290,14 @@ class _ImportPageState extends State<ImportPage> {
                       0 => 'None of the entries has money added.',
                       1 => 'One entry has money added.',
                       final k => '$k entries have money added.',
+                    }, style: TextStyle(color: c.muted)),
+                  if (m.quantity >= 0 && n > 0)
+                    Text(switch (check.rows
+                        .where((r) => r.item.holding != null)
+                        .length) {
+                      0 => 'No item has a weight or units.',
+                      1 => 'One item has a weight or units.',
+                      final k => '$k items have a weight or units.',
                     }, style: TextStyle(color: c.muted)),
                   if (check.skippedExisting > 0)
                     Text(

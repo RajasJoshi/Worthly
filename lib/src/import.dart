@@ -64,6 +64,9 @@ class ImportMapping {
     this.added = -1,
     this.addedCurrency = -1,
     this.fixedAddedCurrency,
+    this.quantity = -1,
+    this.unit = -1,
+    this.price = -1,
   });
 
   final int name;
@@ -90,6 +93,17 @@ class ImportMapping {
   final int addedCurrency;
   final String? fixedAddedCurrency;
 
+  /// The column with the weight or number of units held, for items
+  /// entered that way.
+  final int quantity;
+
+  /// The column with the quantity's unit, such as "grams", "tolas" or
+  /// "units". Without it, a quantity is a number of units.
+  final int unit;
+
+  /// The column with the price of one unit of the quantity.
+  final int price;
+
   ImportMapping copyWith({
     int? name,
     int? value,
@@ -103,6 +117,9 @@ class ImportMapping {
     int? added,
     int? addedCurrency,
     String? fixedAddedCurrency,
+    int? quantity,
+    int? unit,
+    int? price,
   }) => ImportMapping(
     name: name ?? this.name,
     value: value ?? this.value,
@@ -116,6 +133,9 @@ class ImportMapping {
     added: added ?? this.added,
     addedCurrency: addedCurrency ?? this.addedCurrency,
     fixedAddedCurrency: fixedAddedCurrency ?? this.fixedAddedCurrency,
+    quantity: quantity ?? this.quantity,
+    unit: unit ?? this.unit,
+    price: price ?? this.price,
   );
 }
 
@@ -143,13 +163,19 @@ ImportMapping guessMapping(
       ? -1
       : find(['added currency', 'added ccy', 'contribution currency']);
   final moneyAdded = {added, addedCurrency};
-  final name = find([
-    'item',
-    'name',
-    'account',
-    'asset',
-    'description',
-  ], skip: moneyAdded);
+  final price = find(['price per unit', 'unit price', 'price']);
+  final quantity = find(
+    ['quantity', 'qty', 'units held', 'weight', 'holding'],
+    skip: {price},
+  );
+  final unit = quantity < 0
+      ? -1
+      : find(['unit'], skip: {price, quantity, ...moneyAdded});
+  final holdings = {price, quantity, unit};
+  final name = find(
+    ['item', 'name', 'account', 'asset', 'description'],
+    skip: {...moneyAdded, ...holdings},
+  );
   final currency = find(['currency', 'ccy', 'cur'], skip: moneyAdded);
   final date = find(['date', 'as of', 'day']);
   final owed = find(['owe', 'debt', 'liabil', 'loan']);
@@ -158,7 +184,10 @@ ImportMapping guessMapping(
     skip: {name},
   );
   final type = find(['type', 'class', 'category', 'kind'], skip: {name, kind});
-  var value = find(['value', 'amount', 'balance', 'total'], skip: moneyAdded);
+  var value = find(
+    ['value', 'amount', 'balance', 'total'],
+    skip: {...moneyAdded, ...holdings},
+  );
   if (value == owed) value = -1;
   return ImportMapping(
     name: name,
@@ -172,6 +201,9 @@ ImportMapping guessMapping(
     kind: kind,
     added: added,
     addedCurrency: addedCurrency,
+    quantity: quantity,
+    unit: unit,
+    price: price,
   );
 }
 
@@ -228,6 +260,11 @@ class ImportCheck {
 /// that
 /// already have an entry in [existing] are left out, so an import never
 /// changes an entry.
+///
+/// A row with a quantity and a price is entered by weight or units when
+/// its type can be, worth their product, and needs no value of its own.
+/// A unit the app doesn't know, or a type entered by value only, leaves
+/// the quantity out and keeps the value.
 ImportCheck checkImport(
   ImportTable t,
   ImportMapping m, {
@@ -237,7 +274,26 @@ ImportCheck checkImport(
   var skipped = 0;
   for (final row in t.rows) {
     final name = m.name < 0 ? '' : t.cell(row, m.name);
-    final value = m.value < 0 ? null : parseAmount(t.cell(row, m.value));
+    final quantity = m.quantity < 0
+        ? null
+        : parseAmount(t.cell(row, m.quantity));
+    final price = m.price < 0 ? null : parseAmount(t.cell(row, m.price));
+    final unitText = m.unit < 0 ? '' : t.cell(row, m.unit);
+    final unit = unitText.isEmpty
+        ? QuantityUnit.unit
+        : QuantityUnit.parse(unitText);
+    final holding =
+        quantity != null &&
+            price != null &&
+            unit != null &&
+            quantity >= 0 &&
+            price >= 0 &&
+            (quantity * price).isFinite
+        ? Holding(quantity: quantity, unit: unit, price: price)
+        : null;
+    final value =
+        (m.value < 0 ? null : parseAmount(t.cell(row, m.value))) ??
+        holding?.value;
     final currency =
         (m.currency < 0 ? (m.fixedCurrency ?? '') : t.cell(row, m.currency))
             .toUpperCase();
@@ -260,6 +316,14 @@ ImportCheck checkImport(
     final kind = fromKind?.kind ?? fromType?.kind;
     final named = kind?.type ?? fromKind?.type ?? fromType?.type;
     final fits = named != null && (named.owed || !owed);
+    final type = fits ? named : AssetClass.fallback(owed: owed);
+    // A quantity is kept only for a type that can be entered that way,
+    // such as gold by weight or shares by units.
+    final held =
+        holding != null &&
+            amountModes(type, kind: fits ? kind : null).contains(holding.mode)
+        ? holding
+        : null;
     final addedAmount = m.added < 0 ? null : parseAmount(t.cell(row, m.added));
     final addedCurrency =
         (m.addedCurrency < 0
@@ -272,9 +336,10 @@ ImportCheck checkImport(
         Item(
           name: name,
           currency: currency,
-          value: value.abs(),
-          type: fits ? named : AssetClass.fallback(owed: owed),
+          value: held?.value ?? value.abs(),
+          type: type,
           kind: fits ? kind : null,
+          holding: held,
         ),
         added: addedAmount != null && currencyByCode.containsKey(addedCurrency)
             ? MoneyAdded(addedAmount, addedCurrency)
