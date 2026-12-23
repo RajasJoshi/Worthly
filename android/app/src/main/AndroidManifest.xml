@@ -6,6 +6,10 @@
          asks the user to confirm. App store builds leave this out (see
          docs/RELEASING.md). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- Lets update downloads wait for Wi-Fi or another network that
+         doesn't count against a data plan. App store builds leave this
+         out. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <!-- Lets the app lock use the device PIN, fingerprint or face. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <!-- The reminder to log balances. Android 13 and later ask the user
@@ -44,6 +48,13 @@
         <!-- Hears back from Android's installer about an update. -->
         <receiver
             android:name=".UpdateStatusReceiver"
+            android:exported="false"/>
+        <!-- Checks for and downloads updates once a day, without
+             installing them, when Settings > App > Download updates on
+             Wi-Fi is on. -->
+        <service
+            android:name=".AutoUpdateJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false"/>
         <!-- Shows the reminder notification, and sets its alarm again
              after a restart or an update of the app. -->

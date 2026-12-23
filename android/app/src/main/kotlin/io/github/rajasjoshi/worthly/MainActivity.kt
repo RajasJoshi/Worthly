@@ -17,6 +17,22 @@ class MainActivity : FlutterFragmentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             setRecentsScreenshotEnabled(false)
         }
+        AppVisibility.open++
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppVisibility.visible++
+    }
+
+    override fun onStop() {
+        AppVisibility.visible--
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        AppVisibility.open--
+        super.onDestroy()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

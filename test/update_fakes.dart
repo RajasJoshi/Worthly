@@ -77,6 +77,10 @@ class FakeInstaller implements UpdateInstaller {
   FakeInstaller(this.dir);
   final Directory dir;
   bool allowed = true;
+  bool metered = false;
+
+  /// What the app last asked of the background job, null if nothing.
+  bool? background;
   final installed = <String>[];
   final opened = <Uri>[];
   final _outcomes = StreamController<InstallOutcome>.broadcast();
@@ -92,6 +96,12 @@ class FakeInstaller implements UpdateInstaller {
     installed.add(path);
     return InstallStart.started;
   }
+
+  @override
+  Future<bool> meteredNetwork() async => metered;
+
+  @override
+  Future<void> setBackgroundDownloads(bool on) async => background = on;
 
   @override
   Stream<InstallOutcome> get outcomes => _outcomes.stream;

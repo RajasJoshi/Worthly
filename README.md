@@ -30,12 +30,15 @@ balances (money in, out and market moves) and what came from exchange rates.
 - Import from a spreadsheet (.xlsx or CSV) and export to .xlsx or CSV
 - Backup files, optionally protected with a password
 - Optional app lock with the device PIN or fingerprint, and hidden amounts
+- Updates on Android for the copy from GitHub: a pop-up asks, then the
+  app pauses while the update is checked against the release's checksums
+  and handed to Android's own update dialog
 - Light and dark themes
 
 ![The Log screen on Linux, with example data](docs/screenshots/desktop-log.png)
 
-Source code: <https://github.com/RajasJoshi/worthly> ·
-Report a problem: <https://github.com/RajasJoshi/worthly/issues>
+Source code: <https://github.com/RajasJoshi/Worthly> ·
+Report a problem: <https://github.com/RajasJoshi/Worthly/issues>
 
 ## Privacy
 
@@ -49,6 +52,30 @@ The app does not sync. To keep a copy elsewhere, use **Settings → Save a
 backup file** and upload the file to the cloud drive of your choice (for
 example Proton Drive). To move to a new device, install the app there and
 choose **Restore from a backup**.
+
+## Updates on Android
+
+When a new version is out, the copy from GitHub asks in a pop-up whether
+to install it. Tap **Install** and Worthly pauses behind a full-screen
+overlay while it downloads the update, checks its size and SHA-256
+against the release's `SHA256SUMS.txt`, and hands it to Android. Android
+then shows its own "Do you want to update this app?" dialog; Worthly
+closes while it installs, and a notification says when it's done. If you
+cancel Android's dialog, the overlay closes and nothing changes. **Not
+now** asks again at the next check, when Worthly opens or a day later.
+
+The first time, Android asks you to allow Worthly to install apps and
+opens the setting; allow it and come back.
+
+To make installing quick, Worthly downloads a new version ahead of time
+on Wi-Fi or another network that doesn't cost money: while it is open,
+and once a day in the background with the battery not low. A notification
+says when an update is ready. It never installs without your yes. Turn
+the downloads off in **Settings → Download updates on Wi-Fi**.
+
+Android installs an update only if it is signed with the same key as the
+Worthly you have. Copies of 1.3.0 and earlier can't update this way, so
+install the next version from the release page once.
 
 ## Checking a download
 
@@ -108,6 +135,8 @@ Publishing a release, signing and app store notes are in
 | Saving and growth from money added | `lib/src/savings.dart` |
 | Exchange rates (Frankfurter) | `lib/src/rates.dart` |
 | Update check and install | `lib/src/updates.dart`, `android/.../UpdateInstaller.kt` |
+| Update pop-up and overlay | `lib/src/ui/update_ui.dart` |
+| Downloading updates ahead on Android | `android/.../AutoUpdates.kt` |
 | Backup files and encryption | `lib/src/backup.dart` |
 | Spreadsheet import and export | `lib/src/import.dart`, `lib/src/export.dart`, `lib/src/xlsx.dart`, `lib/src/csv.dart` |
 | Saving on the device | `lib/src/storage.dart` |

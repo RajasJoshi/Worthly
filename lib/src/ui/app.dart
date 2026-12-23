@@ -9,6 +9,7 @@ import '../app_state.dart';
 import '../model.dart';
 import 'shell.dart';
 import 'theme.dart';
+import 'update_ui.dart';
 import 'welcome_page.dart';
 import 'widgets.dart';
 
@@ -82,7 +83,9 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     }
     if (state.locked) return const LockScreen();
     if (state.settings.homeCurrency == null) return const WelcomePage();
-    return const Shell();
+    final updates = state.updates;
+    if (updates == null) return const Shell();
+    return UpdateGate(updates: updates, child: const Shell());
   }
 }
 

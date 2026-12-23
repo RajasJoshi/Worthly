@@ -20,15 +20,33 @@
 
 The copies on the GitHub release check for a newer release when they open
 (Settings > App > Check for updates turns it off). The app asks
-`https://api.github.com/repos/RajasJoshi/worthly/releases/latest`, which
+`https://api.github.com/repos/RajasJoshi/Worthly/releases/latest`, which
 skips drafts and pre-releases, and compares the tag with its own version.
 
-- **Android** downloads `worthly-<tag>-android.apk`, checks its size and
-  its SHA-256 in `SHA256SUMS.txt`, and hands it to Android's installer,
-  which asks the user to confirm. Android installs it only if it is signed
-  with the same key as the installed app.
+- **Android** asks in a pop-up (`UpdateGate` in `update_ui.dart`). On
+  Install, a full-screen overlay (`UpdateOverlay`) covers the app while it
+  downloads `worthly-<tag>-android.apk` unless it already has it, checks
+  its size and its SHA-256 in `SHA256SUMS.txt`, and hands it to Android's
+  installer. Android installs it only if it is signed with the same key
+  as the installed app. With Settings > App > Download updates on Wi-Fi
+  on (the default), the app downloads a new release ahead of time while
+  it is open on an unmetered network, and a daily job (`AutoUpdateJob` in
+  `AutoUpdates.kt`) does the same while the app is closed, with the
+  battery not low, then posts a "ready to install" notification. Neither
+  installs.
+- The install always goes through Android's standard update dialog
+  (`setRequireUserAction(USER_ACTION_REQUIRED)` on Android 12 and later,
+  the default before), shown over the overlay. Cancelling it closes the
+  overlay; if Android doesn't report how the dialog ended, Close appears
+  a few seconds after the app is back in front. After the update, a
+  notification says it's done, since Android doesn't let the app reopen
+  itself.
 - **Windows, macOS and Linux** open the release page; the user downloads
   and replaces the app as before.
+
+The background job is Kotlin and has its own copy of the API address and
+the download prefix (`Releases` in `AutoUpdates.kt`). If the repository
+moves, change them there as well as in `lib/src/config.dart`.
 
 So the updater keeps working, keep the asset names
 `worthly-<tag>-android.apk`, `-linux-x64.tar.gz`, `-windows-x64.zip`,
@@ -40,7 +58,14 @@ signature check matters: guard the upload key.
 The first version with the updater can't install itself, so people on
 1.1.0 or earlier update by hand once. Copies of 1.0.0 are signed with the
 debug key, so Android refuses the update; the app explains how to back up,
-reinstall and restore.
+reinstall and restore. Copies of 1.2.0 and 1.3.0 compare download links
+with the repository's old lower-case name and so only open the release
+page. None of 1.3.0 and earlier has the pop-up, so people on them install
+the first version with it by hand.
+
+To try the background download on a test phone, close Worthly and run
+the job at once with
+`adb shell cmd jobscheduler run -f io.github.rajasjoshi.worthly 41`.
 
 ### Builds for app stores
 
@@ -55,10 +80,11 @@ flutter build appbundle --release --dart-define=WORTHLY_UPDATES=false \
 
 `WORTHLY_UPDATES=false` removes the check, its setting and the update
 notice. `worthly.store=true` merges `android/app/src/store/AndroidManifest.xml`
-into the release build, which removes the install permission and the
-updater's receiver. The Release workflow builds the `.aab` this way, and CI
-checks that the permission is in the GitHub build and not in the store
-build. Use `--dart-define=WORTHLY_UPDATES=false` for every other store or
+into the release build, which removes the install permission, the
+network state permission, the updater's receiver and the background job.
+The Release workflow builds the `.aab` this way, and CI checks that the
+permissions, the receiver and the job are in the GitHub build and not in
+the store build. Use `--dart-define=WORTHLY_UPDATES=false` for every other store or
 package too (F-Droid, Flathub, the Mac App Store, the Microsoft Store).
 
 ## SBOM and known vulnerabilities
@@ -187,7 +213,7 @@ and Android checks the app's signature.
 ## Before the first public release
 
 - **Repository links.** `sourceCodeUrl` and `reportProblemUrl` in
-  `lib/src/config.dart` point to `https://github.com/RajasJoshi/worthly`
+  `lib/src/config.dart` point to `https://github.com/RajasJoshi/Worthly`
   and its issues page. Change them if the repository lives elsewhere.
 - **App ID.** The ID is `io.github.rajasjoshi.worthly`. App stores treat
   the ID as permanent, so keep it once the app is published. It appears in

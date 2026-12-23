@@ -301,6 +301,7 @@ class Settings {
     this.hideOnOpen = false,
     this.passwordBackups = true,
     this.checkForUpdates = true,
+    this.downloadUpdates = true,
     this.lastBackupAt,
   });
 
@@ -320,6 +321,11 @@ class Settings {
   /// Ask GitHub for a newer release when the app opens, and when it comes
   /// back to the front a day or more after the last check.
   final bool checkForUpdates;
+
+  /// On Android, download a new release on Wi-Fi before the user asks, so
+  /// installing is quick. It never installs without asking. Only counts
+  /// while [checkForUpdates] is on.
+  final bool downloadUpdates;
   final DateTime? lastBackupAt;
 
   Settings copyWith({
@@ -331,6 +337,7 @@ class Settings {
     bool? hideOnOpen,
     bool? passwordBackups,
     bool? checkForUpdates,
+    bool? downloadUpdates,
     DateTime? lastBackupAt,
   }) => Settings(
     homeCurrency: homeCurrency ?? this.homeCurrency,
@@ -341,6 +348,7 @@ class Settings {
     hideOnOpen: hideOnOpen ?? this.hideOnOpen,
     passwordBackups: passwordBackups ?? this.passwordBackups,
     checkForUpdates: checkForUpdates ?? this.checkForUpdates,
+    downloadUpdates: downloadUpdates ?? this.downloadUpdates,
     lastBackupAt: lastBackupAt ?? this.lastBackupAt,
   );
 
@@ -356,6 +364,7 @@ class Settings {
     'hideOnOpen': hideOnOpen,
     'passwordBackups': passwordBackups,
     'checkForUpdates': checkForUpdates,
+    'downloadUpdates': downloadUpdates,
     if (lastBackupAt != null)
       'lastBackupAt': lastBackupAt!.toUtc().toIso8601String(),
   };
@@ -377,6 +386,7 @@ class Settings {
     hideOnOpen: j['hideOnOpen'] as bool? ?? false,
     passwordBackups: j['passwordBackups'] as bool? ?? true,
     checkForUpdates: j['checkForUpdates'] as bool? ?? true,
+    downloadUpdates: j['downloadUpdates'] as bool? ?? true,
     lastBackupAt: j['lastBackupAt'] == null
         ? null
         : DateTime.parse(j['lastBackupAt'] as String).toLocal(),

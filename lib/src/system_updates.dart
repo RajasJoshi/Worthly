@@ -54,6 +54,30 @@ class SystemUpdateInstaller implements UpdateInstaller {
   }
 
   @override
+  Future<bool> meteredNetwork() async {
+    if (!Platform.isAndroid) return true;
+    try {
+      return await _channel.invokeMethod<bool>('metered') ?? true;
+    } on PlatformException {
+      return true;
+    } on MissingPluginException {
+      return true;
+    }
+  }
+
+  @override
+  Future<void> setBackgroundDownloads(bool on) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('downloadAhead', on);
+    } on PlatformException {
+      // The job stays as it was; the app still downloads while open.
+    } on MissingPluginException {
+      // Same.
+    }
+  }
+
+  @override
   Future<void> openPage(Uri page) async {
     await launchUrl(page, mode: LaunchMode.externalApplication);
   }
