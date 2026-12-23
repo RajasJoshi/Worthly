@@ -6,6 +6,36 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Updates on Android, for the copy from GitHub. When a new version is
+  out, a pop-up asks whether to install it, with what changed. Install
+  covers the app with a full-screen overlay that pauses it while the
+  update downloads and is checked against the release's checksums; Back
+  and taps on the screens underneath do nothing, and the download can be
+  cancelled. Then Android's own update dialog asks you to confirm.
+  Worthly closes while it installs, and a notification says when it's
+  done. Cancelling Android's dialog closes the overlay. Not now asks
+  again at the next check.
+- Downloading updates ahead of time on Android, so installing is quick:
+  on Wi-Fi or another network that doesn't cost money, while the app is
+  open, and once a day in the background with the battery not low. A
+  notification says when an update is ready. It never installs without
+  your yes. Turn it off in Settings > App > Download updates on Wi-Fi.
+
+### Changed
+
+- The copy from GitHub asks for one more Android permission, to see
+  whether the network costs money, so downloads ahead wait for Wi-Fi. App
+  store builds leave it out.
+
+### Fixed
+
+- Update on Android only opened the release page since the repository was
+  renamed to Worthly, because download links with the new capital letter
+  were not recognised. Copies of 1.2.0 and 1.3.0 have this problem, so
+  install the next version from the release page once.
+
 ## 1.3.0
 
 ### Added
