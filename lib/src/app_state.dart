@@ -14,6 +14,7 @@ import 'rates.dart';
 import 'reminders.dart';
 import 'storage.dart';
 import 'updates.dart';
+import 'wallpaper_colours.dart';
 
 /// Everything the screens read and change. Every change is saved at once.
 class AppState extends ChangeNotifier {
@@ -23,6 +24,7 @@ class AppState extends ChangeNotifier {
     required this.device,
     this.updates,
     this.reminders,
+    this.wallpaper,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
@@ -38,7 +40,15 @@ class AppState extends ChangeNotifier {
   /// builds without it, and in most tests; the reminder then only shows
   /// in the app.
   final ReminderScheduler? reminders;
+
+  /// Reads the wallpaper's colour on Android 12 and later. Null in most
+  /// tests.
+  final WallpaperColours? wallpaper;
   final DateTime Function() clock;
+
+  /// The wallpaper's colour as 0xAARRGGBB, for [Accent.wallpaper]. Null
+  /// where the system gives none, and until it has been read.
+  int? wallpaperSeed;
 
   AppData data = AppData();
   bool loaded = false;
@@ -74,6 +84,7 @@ class AppState extends ChangeNotifier {
     hidden = settings.hideOnOpen;
     locked = settings.lockApp && device.canLock;
     _syncPrivateScreen();
+    wallpaperSeed = await wallpaper?.seed();
     loaded = true;
     notifyListeners();
     await _syncReminder();
@@ -137,6 +148,17 @@ class AppState extends ChangeNotifier {
     if (changed) notifyListeners();
     unawaited(updates?.resumed(automatic: settings.checkForUpdates));
     unawaited(_syncReminder(force: true));
+    unawaited(_readWallpaper());
+  }
+
+  /// The wallpaper may have changed while the app was away.
+  Future<void> _readWallpaper() async {
+    final w = wallpaper;
+    if (w == null) return;
+    final seed = await w.seed();
+    if (seed == wallpaperSeed) return;
+    wallpaperSeed = seed;
+    notifyListeners();
   }
 
   /// Stays locked unless the device confirms it's the owner. A device

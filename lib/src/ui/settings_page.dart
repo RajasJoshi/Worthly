@@ -12,6 +12,7 @@ import '../reminders.dart';
 import 'flows.dart';
 import 'goal_ui.dart';
 import 'theme.dart';
+import 'theme_settings.dart';
 import 'update_ui.dart';
 import 'widgets.dart';
 
@@ -129,6 +130,8 @@ class SettingsPage extends StatelessWidget {
                         set(s.copyWith(appearance: v.first)),
                   ),
                 ),
+                const Divider(),
+                const ThemeChoices(),
                 const Divider(),
                 const _ReminderTile(),
                 const Divider(),

@@ -31,7 +31,8 @@ Bank exchange rates.
   to the cloud drive you already use
 • Lock the app with your fingerprint or PIN, and hide amounts on opening
 • Indian or international number grouping for rupees
-• Light and dark themes
+• Light and dark themes, a choice of accent colours, wallpaper colours on
+  Android 12 and later, and a true black dark mode
 
 Private by design: no account, no ads, no tracking. Your entries stay on
 your device. The only thing the app sends is a date and a currency code, to

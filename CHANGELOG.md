@@ -6,6 +6,16 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Colour themes. Settings has a choice of accent colours (green, teal,
+  blue, indigo, purple and slate), and on Android 12 and later Worthly
+  can take its colours from the wallpaper, as other apps do with
+  Material You. A true black dark mode, for OLED screens, makes the
+  backgrounds pure black. Gains stay green and losses red whatever the
+  colour, and every theme is checked for readable text. Green is still
+  the default. Worthly 1.4 opens these files and shows green.
+
 ## 1.4.0
 
 ### Added

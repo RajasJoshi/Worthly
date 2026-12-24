@@ -37,7 +37,8 @@ balances (money in, out and market moves) and what came from exchange rates.
 - Updates on Android for the copy from GitHub: a pop-up asks, then the
   app pauses while the update is checked against the release's checksums
   and handed to Android's own update dialog
-- Light and dark themes
+- Light and dark themes, a choice of accent colours, wallpaper colours on
+  Android 12 and later, and a true black dark mode for OLED screens
 
 ![The Log screen on Linux, with example data](docs/screenshots/desktop-log.png)
 
