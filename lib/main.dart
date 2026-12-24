@@ -14,6 +14,7 @@ import 'src/storage.dart';
 import 'src/system_updates.dart';
 import 'src/ui/app.dart';
 import 'src/updates.dart';
+import 'src/wallpaper_colours.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,6 +33,7 @@ Future<void> main() async {
         ? Updater(source: ReleaseSource(), installer: SystemUpdateInstaller())
         : null,
     reminders: SystemReminders(),
+    wallpaper: SystemWallpaperColours(),
   );
   runApp(WorthlyApp(state: state));
   await state.init();

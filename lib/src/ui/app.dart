@@ -26,8 +26,17 @@ class WorthlyApp extends StatelessWidget {
         builder: (context, _) => MaterialApp(
           title: 'Worthly',
           debugShowCheckedModeBanner: false,
-          theme: buildTheme(Brightness.light),
-          darkTheme: buildTheme(Brightness.dark),
+          theme: buildTheme(
+            Brightness.light,
+            accent: state.settings.accent,
+            wallpaperSeed: state.wallpaperSeed,
+          ),
+          darkTheme: buildTheme(
+            Brightness.dark,
+            accent: state.settings.accent,
+            trueBlack: state.settings.trueBlack,
+            wallpaperSeed: state.wallpaperSeed,
+          ),
           themeMode: switch (state.settings.appearance) {
             Appearance.system => ThemeMode.system,
             Appearance.light => ThemeMode.light,

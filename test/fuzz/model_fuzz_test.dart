@@ -25,6 +25,8 @@ AppData randomAppData(Random r, {int? entries}) {
       homeCurrency: r.nextBool() ? home : null,
       indianGrouping: r.nextBool(),
       appearance: Appearance.values[r.nextInt(Appearance.values.length)],
+      accent: Accent.values[r.nextInt(Accent.values.length)],
+      trueBlack: r.nextBool(),
       reminder: ReminderEvery.values[r.nextInt(ReminderEvery.values.length)],
       lockApp: r.nextBool(),
       hideOnOpen: r.nextBool(),

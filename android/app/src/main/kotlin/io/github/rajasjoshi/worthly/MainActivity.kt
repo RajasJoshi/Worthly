@@ -45,6 +45,10 @@ class MainActivity : FlutterFragmentActivity() {
             this,
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, Reminders.CHANNEL),
         )
+        ThemeColours.attach(
+            this,
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ThemeColours.CHANNEL),
+        )
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PRIVACY_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
