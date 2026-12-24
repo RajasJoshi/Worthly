@@ -15,6 +15,13 @@ uses [Semantic Versioning](https://semver.org/).
   backgrounds pure black. Gains stay green and losses red whatever the
   colour, and every theme is checked for readable text. Green is still
   the default. Worthly 1.4 opens these files and shows green.
+- Automatic backups and a restore check. Turn on **Back up automatically**
+  in Settings and pick a folder, such as one Proton Drive's app syncs;
+  after each change Worthly writes that day's backup there, keeps the
+  newest 10 days and reads each one back to check it opens and matches
+  your data. **Check a backup file** does the same for any backup, without
+  changing anything, and backups saved by hand are checked before they
+  are saved.
 
 ## 1.4.0
 
