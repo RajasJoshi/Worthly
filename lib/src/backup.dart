@@ -4,8 +4,9 @@
 /// Backup files: the app's data as JSON, optionally encrypted with a
 /// password (PBKDF2-HMAC-SHA512 to derive a key, then AES-256-GCM).
 ///
-/// The app only writes the file. Uploading it to a cloud drive, such as
-/// Proton Drive, is left to the user.
+/// A backup is saved by hand to a place the user picks, or written
+/// automatically to a folder they chose (see auto_backup.dart). Either way
+/// it is read back and checked before it counts as saved.
 library;
 
 import 'dart:convert';
@@ -50,23 +51,94 @@ Future<Uint8List> encodeEncrypted(
   int iterations = defaultIterations,
   Random? random,
 }) async {
-  // Restore refuses any other count, so never write one.
-  RangeError.checkValueInInterval(iterations, 1, maxIterations, 'iterations');
+  final key = await BackupKey.derive(
+    password,
+    iterations: iterations,
+    random: random,
+  );
+  return encodeWithKey(data, key, random: random);
+}
+
+/// The key a password makes, with the salt and round count needed to make
+/// it again. Automatic backups keep it on the device, so they can be
+/// locked without asking for the password each time. Restoring one still
+/// takes the password, because the file holds only the salt and rounds.
+class BackupKey {
+  BackupKey({
+    required List<int> salt,
+    required this.iterations,
+    required List<int> key,
+  }) : salt = List.unmodifiable(salt),
+       key = List.unmodifiable(key);
+
+  final List<int> salt;
+  final int iterations;
+  final List<int> key;
+
+  static Future<BackupKey> derive(
+    String password, {
+    int iterations = defaultIterations,
+    Random? random,
+  }) async {
+    // Restore refuses any other count, so never write one.
+    RangeError.checkValueInInterval(iterations, 1, maxIterations, 'iterations');
+    final rnd = random ?? Random.secure();
+    final salt = List<int>.generate(16, (_) => rnd.nextInt(256));
+    return BackupKey(
+      salt: salt,
+      iterations: iterations,
+      key: await _deriveKey(password, salt, iterations),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'kdf': 'pbkdf2-hmac-sha512',
+    'iterations': iterations,
+    'salt': base64Encode(salt),
+    'key': base64Encode(key),
+  };
+
+  /// Null when [j] is not a key this version wrote.
+  static BackupKey? fromJson(Object? j) {
+    try {
+      if (j is! Map<String, dynamic> || j['kdf'] != 'pbkdf2-hmac-sha512') {
+        return null;
+      }
+      final iterations = j['iterations'] as int;
+      final salt = base64Decode(j['salt'] as String);
+      final key = base64Decode(j['key'] as String);
+      if (iterations < 1 ||
+          iterations > maxIterations ||
+          salt.length != 16 ||
+          key.length != 32) {
+        return null;
+      }
+      return BackupKey(salt: salt, iterations: iterations, key: key);
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// Locks [data] with a key made earlier. Each file gets its own nonce.
+Future<Uint8List> encodeWithKey(
+  AppData data,
+  BackupKey key, {
+  Random? random,
+}) async {
   final rnd = random ?? Random.secure();
-  final salt = List<int>.generate(16, (_) => rnd.nextInt(256));
   final nonce = List<int>.generate(12, (_) => rnd.nextInt(256));
-  final key = await _deriveKey(password, salt, iterations);
   final box = await AesGcm.with256bits().encrypt(
     utf8.encode(jsonEncode(data.toJson())),
-    secretKey: SecretKey(key),
+    secretKey: SecretKey(key.key),
     nonce: nonce,
   );
   final wrapper = {
     'format': encryptedFormat,
     'version': 1,
     'kdf': 'pbkdf2-hmac-sha512',
-    'iterations': iterations,
-    'salt': base64Encode(salt),
+    'iterations': key.iterations,
+    'salt': base64Encode(key.salt),
     'cipher': 'aes-256-gcm',
     'nonce': base64Encode(nonce),
     'data': base64Encode(box.cipherText),
@@ -83,17 +155,25 @@ bool isEncrypted(List<int> bytes) {
   return m['format'] == encryptedFormat;
 }
 
-/// Reads a backup. [password] is needed if the file is encrypted.
-Future<AppData> decodeBackup(List<int> bytes, {String? password}) async {
+/// Reads a backup. [password], or the [key] it makes, is needed if the
+/// file is encrypted.
+Future<AppData> decodeBackup(
+  List<int> bytes, {
+  String? password,
+  BackupKey? key,
+}) async {
   var json = _readJson(bytes);
   if (json['format'] == encryptedFormat) {
-    if (password == null || password.isEmpty) {
+    if (key != null && (password == null || password.isEmpty)) {
+      json = await _decrypt(json, key: key);
+    } else if (password == null || password.isEmpty) {
       throw const BackupException(
         'This backup needs its password.',
         wrongPassword: true,
       );
+    } else {
+      json = await _decrypt(json, password: password);
     }
-    json = await _decrypt(json, password);
   }
   if (json['format'] != 'worthly') {
     throw const BackupException('This is not an Worthly backup.');
@@ -116,9 +196,10 @@ Map<String, dynamic> _readJson(List<int> bytes) {
 }
 
 Future<Map<String, dynamic>> _decrypt(
-  Map<String, dynamic> w,
-  String password,
-) async {
+  Map<String, dynamic> w, {
+  String? password,
+  BackupKey? key,
+}) async {
   final List<int> salt, nonce, data, mac;
   final int iterations;
   try {
@@ -136,12 +217,25 @@ Future<Map<String, dynamic>> _decrypt(
   } catch (_) {
     throw const BackupException('This backup could not be read.');
   }
-  final key = await _deriveKey(password, salt, iterations);
+  final List<int> secret;
+  if (key != null) {
+    // A key made from another password, or for other files, can't open
+    // this one.
+    if (key.iterations != iterations || !_same(key.salt, salt)) {
+      throw const BackupException(
+        'This backup was locked with another password.',
+        wrongPassword: true,
+      );
+    }
+    secret = key.key;
+  } else {
+    secret = await _deriveKey(password!, salt, iterations);
+  }
   final List<int> clear;
   try {
     clear = await AesGcm.with256bits().decrypt(
       SecretBox(data, nonce: nonce, mac: Mac(mac)),
-      secretKey: SecretKey(key),
+      secretKey: SecretKey(secret),
     );
   } on SecretBoxAuthenticationError {
     throw const BackupException(
@@ -154,6 +248,56 @@ Future<Map<String, dynamic>> _decrypt(
     throw const BackupException('This backup could not be read.');
   }
   return v;
+}
+
+bool _same(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// What a restore of a backup would bring back, as text to compare: the
+/// data with the notes about backups themselves left out, since those
+/// change once the backup is written.
+String backupContent(AppData data) {
+  final json = data.toJson();
+  final settings = Map<String, dynamic>.of(
+    json['settings'] as Map<String, dynamic>,
+  )..removeWhere((k, _) => _aboutBackups.contains(k));
+  json['settings'] = settings;
+  return jsonEncode(json);
+}
+
+const _aboutBackups = {
+  'lastBackupAt',
+  'autoBackup',
+  'backupFolder',
+  'backupStatus',
+};
+
+/// The restore check: reads [bytes] back the way a restore would, and
+/// compares what it holds with [expected]. Returns null when the backup
+/// would bring back exactly that data, or what is wrong.
+Future<String?> checkBackup(
+  List<int> bytes,
+  AppData expected, {
+  BackupKey? key,
+  String? password,
+}) async {
+  final AppData back;
+  try {
+    back = await decodeBackup(bytes, key: key, password: password);
+  } on BackupException catch (e) {
+    return e.message;
+  } catch (_) {
+    return 'The backup could not be read back.';
+  }
+  if (backupContent(back) != backupContent(expected)) {
+    return 'The backup read back differently from your data.';
+  }
+  return null;
 }
 
 /// Key derivation is slow on purpose, so it runs off the main thread.

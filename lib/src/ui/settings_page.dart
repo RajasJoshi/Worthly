@@ -241,6 +241,15 @@ class SettingsPage extends StatelessWidget {
                   title: const Text('Restore from a backup'),
                   onTap: () => restoreBackup(context),
                 ),
+                ListTile(
+                  leading: const Icon(Icons.verified_outlined),
+                  title: const Text('Check a backup file'),
+                  subtitle: Text(
+                    'Opens it as a restore would, without changing anything',
+                    style: muted,
+                  ),
+                  onTap: () => checkBackupFile(context),
+                ),
                 const Divider(),
                 ListTile(
                   leading: const Icon(Icons.table_view_outlined),
