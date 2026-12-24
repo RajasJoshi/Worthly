@@ -369,6 +369,9 @@ class Settings {
     this.checkForUpdates = true,
     this.downloadUpdates = true,
     this.lastBackupAt,
+    this.autoBackup = false,
+    this.backupFolder,
+    this.backupStatus,
   });
 
   /// Null until the user finishes the welcome screen.
@@ -398,6 +401,14 @@ class Settings {
   final bool downloadUpdates;
   final DateTime? lastBackupAt;
 
+  /// Write a backup to [backupFolder] after each change. Like the lock and
+  /// update settings, these belong to this device, and a restore keeps them.
+  final bool autoBackup;
+  final BackupFolder? backupFolder;
+
+  /// How the last automatic backup went.
+  final BackupStatus? backupStatus;
+
   Settings copyWith({
     String? homeCurrency,
     bool? indianGrouping,
@@ -411,6 +422,9 @@ class Settings {
     bool? checkForUpdates,
     bool? downloadUpdates,
     DateTime? lastBackupAt,
+    bool? autoBackup,
+    BackupFolder? backupFolder,
+    BackupStatus? backupStatus,
   }) => Settings(
     homeCurrency: homeCurrency ?? this.homeCurrency,
     indianGrouping: indianGrouping ?? this.indianGrouping,
@@ -424,6 +438,9 @@ class Settings {
     checkForUpdates: checkForUpdates ?? this.checkForUpdates,
     downloadUpdates: downloadUpdates ?? this.downloadUpdates,
     lastBackupAt: lastBackupAt ?? this.lastBackupAt,
+    autoBackup: autoBackup ?? this.autoBackup,
+    backupFolder: backupFolder ?? this.backupFolder,
+    backupStatus: backupStatus ?? this.backupStatus,
   );
 
   Map<String, dynamic> toJson() => {
@@ -443,6 +460,10 @@ class Settings {
     'downloadUpdates': downloadUpdates,
     if (lastBackupAt != null)
       'lastBackupAt': lastBackupAt!.toUtc().toIso8601String(),
+    // Versions before 1.5 ignore these, and drop them if they save.
+    if (autoBackup) 'autoBackup': autoBackup,
+    if (backupFolder != null) 'backupFolder': backupFolder!.toJson(),
+    if (backupStatus != null) 'backupStatus': backupStatus!.toJson(),
   };
 
   factory Settings.fromJson(Map<String, dynamic> j) => Settings(
@@ -468,7 +489,85 @@ class Settings {
     lastBackupAt: j['lastBackupAt'] == null
         ? null
         : DateTime.parse(j['lastBackupAt'] as String).toLocal(),
+    autoBackup: j['autoBackup'] as bool? ?? false,
+    backupFolder: BackupFolder.fromJson(j['backupFolder']),
+    backupStatus: BackupStatus.fromJson(j['backupStatus']),
   );
+}
+
+/// A folder automatic backups go to. [id] is a path on a computer and a
+/// folder link (a content URI) on Android. [access] is what macOS needs
+/// to open the folder again after Worthly restarts.
+class BackupFolder {
+  const BackupFolder({required this.id, required this.name, this.access});
+
+  final String id;
+
+  /// What to call the folder on screen.
+  final String name;
+  final String? access;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    if (access != null) 'access': access,
+  };
+
+  static BackupFolder? fromJson(Object? j) {
+    if (j is! Map<String, dynamic>) return null;
+    final id = j['id'], name = j['name'], access = j['access'];
+    if (id is! String || id.isEmpty || name is! String) return null;
+    return BackupFolder(
+      id: id,
+      name: name,
+      access: access is String ? access : null,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is BackupFolder &&
+      other.id == id &&
+      other.name == name &&
+      other.access == access;
+
+  @override
+  int get hashCode => Object.hash(id, name, access);
+}
+
+/// How an automatic backup, or the check of one, went.
+class BackupStatus {
+  const BackupStatus({required this.at, this.file, this.problem});
+
+  /// When the backup was written, or checked.
+  final DateTime at;
+
+  /// The file's name, when one was written and checked.
+  final String? file;
+
+  /// What went wrong, or null when the backup was written, read back and
+  /// matched the data.
+  final String? problem;
+
+  bool get ok => problem == null;
+
+  Map<String, dynamic> toJson() => {
+    'at': at.toUtc().toIso8601String(),
+    if (file != null) 'file': file,
+    if (problem != null) 'problem': problem,
+  };
+
+  static BackupStatus? fromJson(Object? j) {
+    if (j is! Map<String, dynamic>) return null;
+    final at = DateTime.tryParse(j['at'] as String? ?? '');
+    if (at == null) return null;
+    final file = j['file'], problem = j['problem'];
+    return BackupStatus(
+      at: at.toLocal(),
+      file: file is String ? file : null,
+      problem: problem is String ? problem : null,
+    );
+  }
 }
 
 /// Everything the app stores.

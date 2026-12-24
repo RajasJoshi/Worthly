@@ -8,6 +8,7 @@ import '../model.dart';
 import '../money.dart';
 import '../projection.dart';
 import '../savings.dart';
+import 'backup_ui.dart';
 import 'chart.dart';
 import 'entry_page.dart';
 import 'flows.dart';
@@ -112,6 +113,7 @@ class _LogPageState extends State<LogPage> {
       body: PageBody(
         children: [
           if (state.updates != null) UpdateNotice(updates: state.updates!),
+          if (state.autoBackupProblem != null) const BackupProblemNotice(),
           if (state.reminderDue)
             _Notice(
               text:

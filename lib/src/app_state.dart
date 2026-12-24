@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import 'auto_backup.dart';
 import 'backup.dart';
 import 'calc.dart';
 import 'device.dart';
@@ -25,6 +26,8 @@ class AppState extends ChangeNotifier {
     this.updates,
     this.reminders,
     this.wallpaper,
+    this.backups,
+    this.autoBackupDelay = const Duration(seconds: 3),
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
@@ -44,6 +47,14 @@ class AppState extends ChangeNotifier {
   /// Reads the wallpaper's colour on Android 12 and later. Null in most
   /// tests.
   final WallpaperColours? wallpaper;
+
+  /// Writes automatic backups. Null where no folder can be picked, and in
+  /// most tests.
+  final AutoBackups? backups;
+
+  /// How long after a change the automatic backup waits, so a burst of
+  /// changes makes one backup.
+  final Duration autoBackupDelay;
   final DateTime Function() clock;
 
   /// The wallpaper's colour as 0xAARRGGBB, for [Accent.wallpaper]. Null
@@ -88,6 +99,7 @@ class AppState extends ChangeNotifier {
     loaded = true;
     notifyListeners();
     await _syncReminder();
+    if (autoBackupOn) unawaited(_startupBackup());
     final u = updates;
     if (u != null) {
       await u.cleanUp();
@@ -104,6 +116,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     if (loadError == null) await storage.save(data);
     await _syncReminder();
+    if (changed && autoBackupOn) _scheduleBackup();
   }
 
   /// Whether the screen is kept out of the recent apps on Android 12 and
@@ -327,16 +340,154 @@ class AppState extends ChangeNotifier {
     _view = null;
     await _commit(
       backup.copyWith(
-        settings: backup.settings.copyWith(
-          lockApp: settings.lockApp,
-          checkForUpdates: settings.checkForUpdates,
-          downloadUpdates: settings.downloadUpdates,
-        ),
+        settings: Settings.fromJson({
+          ...backup.settings.toJson(),
+          // This device's own settings.
+          'lockApp': settings.lockApp,
+          'checkForUpdates': settings.checkForUpdates,
+          'downloadUpdates': settings.downloadUpdates,
+          'autoBackup': settings.autoBackup,
+          'backupFolder': settings.backupFolder?.toJson(),
+          'backupStatus': settings.backupStatus?.toJson(),
+        }),
       ),
       changed: false,
     );
+    // The folder should hold what is here now.
+    if (autoBackupOn) _scheduleBackup();
     return copy;
   }
+
+  // Automatic backups
+
+  bool get autoBackupOn =>
+      backups != null &&
+      settings.autoBackup &&
+      settings.backupFolder != null &&
+      loadError == null;
+
+  /// True when something changed after the last automatic backup that
+  /// passed its check.
+  bool get autoBackupBehind {
+    final s = settings.backupStatus;
+    final changed = data.changedAt;
+    if (s == null || !s.ok) return true;
+    return changed != null && changed.isAfter(s.at);
+  }
+
+  /// The automatic backup failed, or its check did. Shown on the Log.
+  String? get autoBackupProblem {
+    if (!autoBackupOn) return null;
+    return settings.backupStatus?.problem;
+  }
+
+  Timer? _backupTimer;
+  Future<BackupStatus?>? _backingUp;
+
+  void _scheduleBackup() {
+    _backupTimer?.cancel();
+    _backupTimer = Timer(autoBackupDelay, () => unawaited(backUpNow()));
+  }
+
+  /// Done when no automatic backup is waiting or running. For tests.
+  Future<void> get backupsIdle async {
+    while (_backupTimer?.isActive == true || _backingUp != null) {
+      await (_backingUp ?? Future<void>.delayed(autoBackupDelay));
+    }
+  }
+
+  /// On opening: back up what changed since the last backup, or else read
+  /// the newest backup back to check it can still be restored.
+  Future<void> _startupBackup() async {
+    if (autoBackupBehind) {
+      await backUpNow();
+      return;
+    }
+    final b = backups!;
+    final status = await _run(
+      () => b.checkLatest(data, settings.backupFolder!, clock()),
+    );
+    if (status != null && !status.ok) await backUpNow();
+  }
+
+  /// Writes and checks an automatic backup now. Null when automatic
+  /// backups are off.
+  Future<BackupStatus?> backUpNow() {
+    _backupTimer?.cancel();
+    final b = backups;
+    if (!autoBackupOn || b == null) return Future.value();
+    return _run(() => b.run(data, settings.backupFolder!, clock()));
+  }
+
+  Future<BackupStatus?> _run(Future<BackupStatus> Function() work) async {
+    // One at a time; a change during a backup makes another after it.
+    while (_backingUp != null) {
+      await _backingUp;
+    }
+    final folder = settings.backupFolder;
+    final job = work();
+    _backingUp = job;
+    try {
+      final status = await job;
+      // The folder may have been changed or turned off meanwhile.
+      if (!autoBackupOn || settings.backupFolder != folder) return status;
+      await _commit(
+        data.copyWith(
+          settings: settings.copyWith(
+            backupStatus: status,
+            lastBackupAt: status.ok && status.file != null ? status.at : null,
+          ),
+        ),
+        changed: false,
+      );
+      return status;
+    } finally {
+      _backingUp = null;
+    }
+  }
+
+  /// Turns automatic backups on or off, and makes the first backup when
+  /// on. A new [folder] replaces the old one. Turning them off keeps the
+  /// folder, so turning them on again needs no new pick.
+  Future<BackupStatus?> setAutoBackup(bool on, {BackupFolder? folder}) async {
+    final b = backups;
+    if (b == null) return null;
+    final old = settings.backupFolder;
+    final next = folder ?? old;
+    if (old != null && next != old) await b.folders.release(old);
+    await _commit(
+      data.copyWith(
+        settings: Settings.fromJson({
+          ...settings.toJson(),
+          'autoBackup': on && next != null,
+          'backupFolder': next?.toJson(),
+          // A new folder starts with no backup in it.
+          if (next != old) 'backupStatus': null,
+        }),
+      ),
+      changed: false,
+    );
+    return on ? backUpNow() : null;
+  }
+
+  /// Locks automatic backups from now on with [password], or leaves them
+  /// unlocked when null. Only a key made from it is kept.
+  Future<void> setBackupPassword(String? password) async {
+    final b = backups;
+    if (b == null) return;
+    await b.keys.save(
+      password == null ? null : await BackupKey.derive(password),
+    );
+  }
+
+  @override
+  void dispose() {
+    _backupTimer?.cancel();
+    super.dispose();
+  }
+
+  /// Whether automatic backups are locked with a password.
+  Future<bool> autoBackupLocked() async => await backups?.keys.load() != null;
 
   // Goal
 

@@ -9,6 +9,7 @@ import '../device.dart';
 import '../model.dart';
 import '../money.dart';
 import '../reminders.dart';
+import 'backup_ui.dart';
 import 'flows.dart';
 import 'goal_ui.dart';
 import 'theme.dart';
@@ -233,8 +234,12 @@ class SettingsPage extends StatelessWidget {
                     style: muted,
                   ),
                   value: s.passwordBackups,
-                  onChanged: (v) => set(s.copyWith(passwordBackups: v)),
+                  onChanged: (v) => setBackupProtection(context, v),
                 ),
+                if (state.backups != null) ...[
+                  const Divider(),
+                  const AutoBackupTiles(),
+                ],
                 const Divider(),
                 ListTile(
                   leading: const Icon(Icons.restore),
