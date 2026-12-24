@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../backup.dart';
 import '../csv.dart';
+import '../device.dart';
 import '../import.dart';
 import '../model.dart';
 import '../money.dart';
@@ -26,18 +27,28 @@ Future<void> saveBackup(BuildContext context) async {
   if (protect) {
     password = await showDialog<String>(
       context: context,
-      builder: (_) => const _NewPasswordDialog(),
+      builder: (_) => const NewPasswordDialog(),
     );
     if (password == null || !context.mounted) return;
   }
-  final bytes = await _busy(
-    context,
-    'Preparing the backup…',
-    () => password == null
-        ? Future.value(encodePlain(state.data))
-        : encodeEncrypted(state.data, password),
-  );
-  if (bytes == null || !context.mounted) return;
+  final data = state.data;
+  final made = await _busy(context, 'Preparing the backup…', () async {
+    final key = password == null ? null : await BackupKey.derive(password);
+    final bytes = key == null
+        ? encodePlain(data)
+        : await encodeWithKey(data, key);
+    // The restore check: open it as a restore would before saving it.
+    return (bytes, await checkBackup(bytes, data, key: key));
+  });
+  if (made == null || !context.mounted) return;
+  final (bytes, problem) = made;
+  if (problem != null) {
+    showSnack(
+      context,
+      "The backup didn't pass its check, so it wasn't saved. $problem",
+    );
+    return;
+  }
   final saved = await _save(
     context,
     backupFileName(state.today, encrypted: password != null),
@@ -49,7 +60,69 @@ Future<void> saveBackup(BuildContext context) async {
   if (!context.mounted) return;
   showSnack(
     context,
-    'Backup saved. Upload it to your cloud drive to keep a copy off this device.',
+    'Backup saved and checked. Keep a copy off this device, such as in '
+    'Proton Drive.',
+  );
+}
+
+/// Opens a backup file the user picks, asking for its password if it has
+/// one. Null if they cancelled or it couldn't be opened, which is said.
+Future<AppData?> _openBackup(BuildContext context, PickedFile file) async {
+  final bool locked;
+  try {
+    locked = isEncrypted(file.bytes);
+  } on BackupException catch (e) {
+    showSnack(context, e.message);
+    return null;
+  }
+  var wrong = false;
+  while (true) {
+    String? password;
+    if (locked) {
+      password = await showDialog<String>(
+        context: context,
+        builder: (_) => _PasswordDialog(wrong: wrong),
+      );
+      if (password == null || !context.mounted) return null;
+    }
+    try {
+      return await _busy(
+        context,
+        'Opening the backup…',
+        () => decodeBackup(file.bytes, password: password),
+        rethrowErrors: true,
+      );
+    } on BackupException catch (e) {
+      if (!context.mounted) return null;
+      if (locked && e.wrongPassword) {
+        wrong = true;
+        continue;
+      }
+      showSnack(context, e.message);
+      return null;
+    }
+  }
+}
+
+/// The restore check for any backup file, such as one from a cloud
+/// drive: opens it the way a restore would and says what it holds,
+/// without changing anything.
+Future<void> checkBackupFile(BuildContext context) async {
+  final state = AppScope.read(context);
+  final file = await state.device.pickFile(const ['json']);
+  if (file == null || !context.mounted) return;
+  final backup = await _openBackup(context, file);
+  if (backup == null || !context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (_) => AppScope(
+      state: state,
+      child: _CheckedDialog(
+        name: file.name,
+        preview: state.previewRestore(backup),
+        same: backupContent(backup) == backupContent(state.data),
+      ),
+    ),
   );
 }
 
@@ -57,43 +130,8 @@ Future<void> restoreBackup(BuildContext context) async {
   final state = AppScope.read(context);
   final file = await state.device.pickFile(const ['json']);
   if (file == null || !context.mounted) return;
-
-  final bool locked;
-  try {
-    locked = isEncrypted(file.bytes);
-  } on BackupException catch (e) {
-    showSnack(context, e.message);
-    return;
-  }
-  AppData? backup;
-  var wrong = false;
-  while (backup == null) {
-    String? password;
-    if (locked) {
-      password = await showDialog<String>(
-        context: context,
-        builder: (_) => _PasswordDialog(wrong: wrong),
-      );
-      if (password == null || !context.mounted) return;
-    }
-    try {
-      backup = await _busy(
-        context,
-        'Opening the backup…',
-        () => decodeBackup(file.bytes, password: password),
-        rethrowErrors: true,
-      );
-    } on BackupException catch (e) {
-      if (!context.mounted) return;
-      if (locked && e.wrongPassword) {
-        wrong = true;
-        continue;
-      }
-      showSnack(context, e.message);
-      return;
-    }
-    if (!context.mounted) return;
-  }
+  final backup = await _openBackup(context, file);
+  if (backup == null || !context.mounted) return;
 
   final preview = state.previewRestore(backup);
   final yes = await showDialog<bool>(
@@ -213,14 +251,25 @@ Future<T?> _busy<T>(
   }
 }
 
-class _NewPasswordDialog extends StatefulWidget {
-  const _NewPasswordDialog();
+/// Asks for a new password, twice. Pops with it, or null.
+class NewPasswordDialog extends StatefulWidget {
+  const NewPasswordDialog({
+    super.key,
+    this.title = 'Protect with a password',
+    this.note,
+    this.action = 'Save backup',
+  });
+  final String title;
+
+  /// A line under the warning, if any.
+  final String? note;
+  final String action;
 
   @override
-  State<_NewPasswordDialog> createState() => _NewPasswordDialogState();
+  State<NewPasswordDialog> createState() => _NewPasswordDialogState();
 }
 
-class _NewPasswordDialogState extends State<_NewPasswordDialog> {
+class _NewPasswordDialogState extends State<NewPasswordDialog> {
   final a = TextEditingController();
   final b = TextEditingController();
   String? error;
@@ -245,12 +294,17 @@ class _NewPasswordDialogState extends State<_NewPasswordDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Protect with a password'),
+      title: Text(widget.title),
       content: SizedBox(
         width: 360,
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (widget.note != null) ...[
+              Text(widget.note!),
+              const SizedBox(height: 8),
+            ],
             Text(
               'A forgotten password cannot be reset.',
               style: TextStyle(color: context.colors.warning),
@@ -280,7 +334,7 @@ class _NewPasswordDialogState extends State<_NewPasswordDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        FilledButton(onPressed: _ok, child: const Text('Save backup')),
+        FilledButton(onPressed: _ok, child: Text(widget.action)),
       ],
     );
   }
@@ -398,6 +452,88 @@ class _RestoreDialog extends StatelessWidget {
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
           child: const Text('Replace'),
+        ),
+      ],
+    );
+  }
+}
+
+class _CheckedDialog extends StatelessWidget {
+  const _CheckedDialog({
+    required this.name,
+    required this.preview,
+    required this.same,
+  });
+  final String name;
+  final RestorePreview preview;
+  final bool same;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final lost = preview.willBeLost;
+    final extra =
+        preview.backupEntries - (preview.currentEntries - lost.length);
+    String d(DateTime? x) => x == null ? '–' : formatDate(x);
+    final String compared;
+    if (same) {
+      compared = 'The same as your data now.';
+    } else if (lost.isEmpty && extra <= 0) {
+      compared = 'Same entries as here, with some changes since.';
+    } else {
+      compared = [
+        if (lost.isNotEmpty)
+          lost.length == 1
+              ? 'It lacks the entry for ${formatDate(lost.first)}.'
+              : 'It lacks ${lost.length} entries you have here.',
+        if (extra > 0)
+          extra == 1
+              ? 'It has 1 entry that is not here.'
+              : 'It has $extra entries that are not here.',
+      ].join(' ');
+    }
+    Widget row(String k, String v) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(k, style: TextStyle(color: c.muted)),
+          ),
+          Flexible(child: Text(v, textAlign: TextAlign.right)),
+        ],
+      ),
+    );
+    return AlertDialog(
+      icon: Icon(Icons.verified_outlined, color: c.gain),
+      title: const Text('This backup can be restored'),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '$name opened and read back without a problem.',
+              style: TextStyle(color: c.muted),
+            ),
+            const SizedBox(height: 8),
+            row('Backup date', d(preview.backupMadeOn)),
+            row('Entries', '${preview.backupEntries}'),
+            row('Latest entry', d(preview.latestInBackup)),
+            row('Compared with now', compared),
+            const SizedBox(height: 12),
+            Text(
+              'Nothing was changed. To bring it back, use Restore from a '
+              'backup.',
+              style: TextStyle(color: c.muted, fontSize: 13),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Done'),
         ),
       ],
     );

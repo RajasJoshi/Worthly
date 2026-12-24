@@ -79,6 +79,14 @@ Backup and CSV files are written only where you choose. If you upload them
 to a cloud service, that service's privacy policy applies. Password-protected
 backups are encrypted on your device before they are written.
 
+Automatic backups, when you turn them on, go only to the folder you pick.
+If a cloud drive's app syncs that folder, that service's privacy policy
+applies to them. Worthly itself sends them nowhere. With a password, the
+key made from it is kept in the app's own folder on this device, so
+automatic backups can be locked without asking each time. It is never put
+in a backup. Anyone who can read the app's folder can read your data file
+there anyway.
+
 ## Permissions (Android)
 
 - **Internet:** to fetch exchange rates and, unless turned off, to check
@@ -98,6 +106,10 @@ backups are encrypted on your device before they are written.
   nothing else at startup.
 - **Biometric:** only if you turn on "Lock the app", to unlock with your
   fingerprint, face or device PIN. The app never receives your biometric data.
+
+Automatic backups need no storage permission. The folder is one you pick
+in Android's own folder picker, which lets Worthly use that folder and no
+other, until you pick another one.
 
 ## Children
 

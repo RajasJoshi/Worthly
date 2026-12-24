@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'src/app_state.dart';
+import 'src/auto_backup.dart';
+import 'src/backup_folders.dart';
 import 'src/device.dart';
 import 'src/rates.dart';
 import 'src/reminders.dart';
@@ -25,6 +27,7 @@ Future<void> main() async {
   });
 
   final dir = await getApplicationSupportDirectory();
+  final folders = systemBackupFolders();
   final state = AppState(
     storage: FileStorage(dir),
     rates: RateSource(),
@@ -34,6 +37,9 @@ Future<void> main() async {
         : null,
     reminders: SystemReminders(),
     wallpaper: SystemWallpaperColours(),
+    backups: folders == null
+        ? null
+        : AutoBackups(folders: folders, keys: FileBackupKeyStore(dir)),
   );
   runApp(WorthlyApp(state: state));
   await state.init();

@@ -32,7 +32,9 @@ balances (money in, out and market moves) and what came from exchange rates.
 - A reminder to log your balances every week, month or 3 months, as a
   notification on Android and a note in the app everywhere
 - Import from a spreadsheet (.xlsx or CSV) and export to .xlsx or CSV
-- Backup files, optionally protected with a password
+- Backup files, optionally protected with a password, and automatic
+  backups to a folder you pick, such as one Proton Drive syncs. Every
+  backup is read back and checked before it counts
 - Optional app lock with the device PIN or fingerprint, and hidden amounts
 - Updates on Android for the copy from GitHub: a pop-up asks, then the
   app pauses while the update is checked against the release's checksums
@@ -53,10 +55,53 @@ rates, sending a date and a currency code and nothing else. The copies
 from GitHub also ask GitHub whether a new version is out, which you can
 turn off in Settings. See [PRIVACY.md](PRIVACY.md).
 
-The app does not sync. To keep a copy elsewhere, use **Settings → Save a
-backup file** and upload the file to the cloud drive of your choice (for
-example Proton Drive). To move to a new device, install the app there and
-choose **Restore from a backup**.
+The app does not sync. To keep a copy elsewhere, turn on **Settings →
+Back up automatically** and pick a folder your cloud drive keeps in sync,
+or use **Save a backup file** and upload the file yourself. To move to a
+new device, install the app there and choose **Restore from a backup**.
+
+## Backups
+
+**Automatic backups.** After each change, Worthly writes a backup to the
+folder you picked, named for the day (`worthly-auto-2026-12-24.json`, or
+`.locked.json` with a password), and keeps the newest 10 days. Changes on
+the same day replace that day's file. It only ever deletes files with
+that kind of name. When Worthly opens with nothing new to back up, it
+reads the newest backup in the folder again to check it is still there
+and still opens. If a backup or a check fails, the Log says so, with
+**Try again**.
+
+**The restore check.** A backup only counts once Worthly has read it back
+from where it was written, opened it the way **Restore from a backup**
+would (with the password, if it has one) and found the same data. A
+backup saved by hand is checked the same way before it is handed to the
+save dialog. **Check a backup file** does the same for any backup file,
+such as one downloaded from a cloud drive on a new device, and says what
+it holds compared with your data now, without changing anything.
+
+**Passwords.** With **Protect with a password** on, Worthly asks for a
+password once, when automatic backups are turned on, and keeps the key
+made from it in its own folder on this device (never in a backup), so it
+needn't ask each time. Restoring one of those backups on another device
+takes the password. Turning protection on later locks the backups from
+then on; earlier ones stay as they were.
+
+**Proton Drive.** Worthly can't upload to Proton Drive itself: Proton has
+no public API or SDK that other apps may use for this. Instead, pick a
+folder that Proton Drive's own app keeps in sync:
+
+- **Windows and macOS:** a folder inside the Proton Drive folder the
+  Proton Drive app made.
+- **Linux:** Proton Drive has no sync app yet. Pick a local folder and
+  copy it with `rclone` (its `protondrive` backend) or Proton's
+  command-line app, for example on a timer.
+- **Android:** Proton Drive's app doesn't appear in Android's folder
+  picker, so automatic backups go to a folder on the phone. To put a copy
+  in Proton Drive, use **Save a backup file** and pick Proton Drive in the
+  save screen.
+
+Another cloud drive whose app syncs a folder (Nextcloud, Syncthing,
+OneDrive and others) works the same way.
 
 ## Updates on Android
 
@@ -144,6 +189,7 @@ Publishing a release, signing and app store notes are in
 | Update pop-up and overlay | `lib/src/ui/update_ui.dart` |
 | Downloading updates ahead on Android | `android/.../AutoUpdates.kt` |
 | Backup files and encryption | `lib/src/backup.dart` |
+| Automatic backups and their folders | `lib/src/auto_backup.dart`, `lib/src/backup_folders.dart` |
 | Spreadsheet import and export | `lib/src/import.dart`, `lib/src/export.dart`, `lib/src/xlsx.dart`, `lib/src/csv.dart` |
 | Saving on the device | `lib/src/storage.dart` |
 | App state | `lib/src/app_state.dart` |
@@ -215,6 +261,14 @@ dropped the same way, keeping the value.
 **Backups.** A backup is the app's JSON data. With a password, it is
 encrypted with AES-256-GCM using a key derived by PBKDF2-HMAC-SHA512
 (210,000 iterations, random salt). A forgotten password cannot be recovered.
+Automatic backups keep the derived key, its salt and round count in
+`backup-key.json` beside the data file, owner-only on Linux and macOS, and
+give each file a new nonce; the file format is the same, so restore
+derives the key from the password as usual. The folder is a plain path on
+Linux and Windows, a path plus a security-scoped bookmark on macOS (the
+App Sandbox allows a picked folder only until the app quits), and a
+Storage Access Framework tree with a kept permission on Android
+(`BackupFolders.kt`).
 
 **State.** The app uses Flutter's built-in `ChangeNotifier`; there is no
 state-management package. Every change is written at once, to a temporary

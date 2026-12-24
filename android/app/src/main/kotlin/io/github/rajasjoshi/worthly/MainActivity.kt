@@ -1,5 +1,6 @@
 package io.github.rajasjoshi.worthly
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -49,6 +50,10 @@ class MainActivity : FlutterFragmentActivity() {
             this,
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ThemeColours.CHANNEL),
         )
+        backups = BackupFolders(
+            this,
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BackupFolders.CHANNEL),
+        )
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PRIVACY_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -66,11 +71,22 @@ class MainActivity : FlutterFragmentActivity() {
         updates = null
         reminders?.detach()
         reminders = null
+        backups?.detach()
+        backups = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private var updates: UpdateInstaller? = null
     private var reminders: Reminders? = null
+    private var backups: BackupFolders? = null
+
+    // The folder picker's answer, for automatic backups.
+    @Deprecated("Still how a FragmentActivity hears the answer.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (backups?.onActivityResult(requestCode, resultCode, data) == true) return
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
 
     // The answer to Android 13's question about notifications.
     @Deprecated("Still how a FragmentActivity hears the answer.")
