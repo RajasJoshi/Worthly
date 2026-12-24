@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## 1.5.0
+
 ### Added
 
 - Colour themes. Settings has a choice of accent colours (green, teal,
