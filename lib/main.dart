@@ -10,6 +10,7 @@ import 'src/app_state.dart';
 import 'src/auto_backup.dart';
 import 'src/backup_folders.dart';
 import 'src/device.dart';
+import 'src/live_prices.dart';
 import 'src/rates.dart';
 import 'src/reminders.dart';
 import 'src/storage.dart';
@@ -31,6 +32,8 @@ Future<void> main() async {
   final state = AppState(
     storage: FileStorage(dir),
     rates: RateSource(),
+    prices: PriceSource(),
+    priceKeys: FilePriceKeyStore(dir),
     device: SystemDevice(),
     updates: updatesBuiltIn && UpdatePlatform.current != null
         ? Updater(source: ReleaseSource(), installer: SystemUpdateInstaller())

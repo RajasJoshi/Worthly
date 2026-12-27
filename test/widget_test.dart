@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:worthly/src/app_state.dart';
 import 'package:worthly/src/device.dart';
 import 'package:worthly/src/import.dart';
+import 'package:worthly/src/live_prices.dart';
 import 'package:worthly/src/model.dart';
 import 'package:worthly/src/money.dart';
 import 'package:worthly/src/ui/app.dart';
@@ -24,6 +25,8 @@ Future<AppState> pumpApp(
   Size size = const Size(1280, 860),
   FakeDevice? device,
   Updater? updates,
+  PriceSource? prices,
+  PriceKeyStore? priceKeys,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -33,6 +36,8 @@ Future<AppState> pumpApp(
     failRates: failRates,
     device: device,
     updates: updates,
+    prices: prices,
+    priceKeys: priceKeys,
   );
   await state.init();
   await tester.pumpWidget(WorthlyApp(state: state));
