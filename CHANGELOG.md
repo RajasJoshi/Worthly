@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## 1.6.0
+
 ### Added
 
 - Live prices. An item entered by weight or units can be linked to a
