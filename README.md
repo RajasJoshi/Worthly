@@ -25,6 +25,11 @@ balances (money in, out and market moves) and what came from exchange rates.
   by weight (grams, kilograms, troy ounces or tolas) times a price, crypto
   by coins, shares and funds by units if you like, and anything else,
   including ISAs, pensions and other account types, by value
+- Live prices, if you link an item to one: gold and silver by purity
+  (24, 22 or 18 carat and more) with India's import duty added for
+  rupees, coins such as Bitcoin, Indian mutual fund NAVs from AMFI, and
+  shares or ETFs from Alpha Vantage with your own free key. A new entry
+  fills them in; typing a price still works, and so does the app offline
 - "Show in" any currency without changing your home currency
 - Indian (₹2,50,000) or international (₹250,000) grouping for rupees
 - A net worth goal, with how far along you are and, if you set a date,
@@ -62,7 +67,11 @@ There is no account and no server. Your entries stay in one file on your
 device. The app asks [Frankfurter](https://frankfurter.dev) for exchange
 rates, sending a date and a currency code and nothing else. The copies
 from GitHub also ask GitHub whether a new version is out, which you can
-turn off in Settings. See [PRIVACY.md](PRIVACY.md).
+turn off in Settings. Live prices, for items you link to one, ask for one
+file per currency and day (gold, silver and coins) or one file of every
+Indian fund, so nothing says what you hold; share prices name the symbol
+to Alpha Vantage. No request carries an amount. See
+[PRIVACY.md](PRIVACY.md).
 
 The app does not sync. To keep a copy elsewhere, turn on **Settings →
 Back up automatically** and pick a folder your cloud drive keeps in sync,
@@ -195,6 +204,7 @@ Publishing a release, signing and app store notes are in
 | Reminders to log | `lib/src/reminders.dart`, `android/.../Reminders.kt` |
 | Saving and growth from money added | `lib/src/savings.dart` |
 | Exchange rates (Frankfurter) | `lib/src/rates.dart` |
+| Live prices and their sources | `lib/src/live_prices.dart`, `lib/src/price_link.dart`, `lib/src/ui/live_price_ui.dart` |
 | Update check and install | `lib/src/updates.dart`, `android/.../UpdateInstaller.kt` |
 | Update pop-up and overlay | `lib/src/ui/update_ui.dart` |
 | Downloading updates ahead on Android | `android/.../AutoUpdates.kt` |
@@ -259,15 +269,49 @@ the exception and start with units. Digital gold, gold funds and ETFs are gold e
 item entered by weight or units stores its quantity, unit and the price of
 one unit, and its value is always the quantity times the price, so every
 total, chart and report reads the value as before. A new entry carries the
-quantity and the last price forward; you type the new price. Worthly
-doesn't fetch prices: the rates it fetches have no metals, local gold
-prices differ from world prices, and asking a price service would tell it
-what you hold. The JSON keeps
+quantity and the last price forward; you type the new price, or link the
+item to a live price (below). The JSON keeps
 `"holding": {"quantity": 20, "unit": "g", "price": 7500}` on the item next
 to its `"value"`, left out for items entered by value. Worthly 1.3 and
 earlier read the value and ignore the rest, and drop it if they save the
 file, so those items come back as values. A unit a later version adds is
 dropped the same way, keeping the value.
+
+**Live prices.** An item entered by weight or units can be linked to a
+price, kept on the item as `"live"` and carried to the next entry with
+the holding. A new entry then fetches the day's prices, unless
+**Settings → Live prices** turns that off; **Update prices** fetches them
+any time. Each source is asked once per entry:
+
+| What | Source | What the request sends |
+| --- | --- | --- |
+| Gold, silver, coins | [exchange-api](https://github.com/fawazahmed0/exchange-api) via jsDelivr, its own mirror if that fails | The currency and the date: one file per currency, with every metal and coin in it |
+| Indian mutual funds | [AMFI](https://www.amfiindia.com)'s NAVAll.txt | Nothing: the same file for everyone |
+| Shares and ETFs | [Alpha Vantage](https://www.alphavantage.co) GLOBAL_QUOTE | The symbol and your key, one request per symbol |
+
+Gold and silver are priced per troy ounce of pure metal; Worthly turns
+that into the item's unit (grams, kilograms, troy ounces or tolas, or
+grams per unit for sovereign gold bonds and coins), times the purity,
+plus a premium. In rupees the premium starts at 15%, India's import duty
+since 13 May 2026 (10% basic customs duty and a 5% cess); elsewhere it
+starts at 0. Indian shops can sell a little above or below that, so the
+premium can be changed per currency and metal in Settings. GST isn't
+added, as it is paid when buying, not part of what you own. Platinum and
+palladium have no free source, so they stay typed.
+
+exchange-api is a free volunteer project with no key or stated limit,
+updated daily; it doesn't name its upstream, and a day can be missing,
+so Worthly tries the two days before and says which day a price is for.
+AMFI and Alpha Vantage give only the latest close, so for an entry dated
+before today those prices stay typed. Alpha Vantage's free key allows 25
+requests a day; it is kept in `price-keys.json` beside the data file,
+owner-only on Linux and macOS, and never in the data file or a backup.
+For London symbols (`.LON`) quoted in pence, the link can divide by 100.
+Account types other than sovereign gold bonds stay entered by value, as
+they hold many things and have no single price. A link from a newer
+version, or one that no longer fits how the item is entered, is dropped
+and the typed price kept. Worthly 1.5 and earlier ignore `"live"`, and
+drop it if they save the file.
 
 **Backups.** A backup is the app's JSON data. With a password, it is
 encrypted with AES-256-GCM using a key derived by PBKDF2-HMAC-SHA512
@@ -297,3 +341,5 @@ Copyright 2026 The Worthly authors.
 
 Licensed under the [Apache License, Version 2.0](LICENSE). Exchange rates
 are the European Central Bank's reference rates, served by Frankfurter.
+Live prices come from exchange-api, AMFI and Alpha Vantage, and are for
+information only.
