@@ -9,7 +9,7 @@ balances (money in, out and market moves) and what came from exchange rates.
 
 - Any of 30 major currencies, with rates from the European Central Bank
 - Net worth chart, history of entries and a breakdown by type and by
-  currency
+  currency, with each change also shown as a percentage
 - Growth by type over 6 months, a year or all entries, with a chart for
   each type and how much came from exchange rates
 - A report for each year: where net worth started and ended, the change
@@ -38,11 +38,20 @@ balances (money in, out and market moves) and what came from exchange rates.
 - Optional app lock with the device PIN or fingerprint, and hidden amounts
 - Updates on Android for the copy from GitHub: a pop-up asks, then the
   app pauses while the update is checked against the release's checksums
-  and handed to Android's own update dialog
+  and handed to Android's own update dialog. On Windows, macOS and Linux
+  it says when a new version is out, with a button to download it
 - Light and dark themes, a choice of accent colours, wallpaper colours on
   Android 12 and later, and a true black dark mode for OLED screens
+- Labels for screen readers, and every screen fits at large text sizes,
+  up to 200%
 
-![The Log screen on Linux, with example data](docs/screenshots/desktop-log.png)
+![The Log screen on a computer, with example data](docs/screenshots/desktop-log.png)
+
+| Log | New entry | Yearly report | Settings, dark |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/phone-log.png" alt="The Log on a phone: net worth, the change since the last entry, the goal and the chart" width="200"> | <img src="docs/screenshots/phone-entry.png" alt="A new entry on a phone, with gold entered as a weight times a price per gram and Bitcoin as coins times a price" width="200"> | <img src="docs/screenshots/phone-year.png" alt="The report for 2026 on a phone: start and end of the year, the change and growth by type" width="200"> | <img src="docs/screenshots/phone-settings-dark.png" alt="Settings on a phone in the true black dark mode with the teal accent colour" width="200"> |
+
+All screenshots use made-up example data.
 
 Source code: <https://github.com/RajasJoshi/Worthly> ·
 Report a problem: <https://github.com/RajasJoshi/Worthly/issues>
@@ -135,7 +144,7 @@ GitHub's own machines. To check a file you downloaded, use the
 [GitHub CLI](https://cli.github.com), signed in with `gh auth login`:
 
 ```sh
-gh attestation verify worthly-v1.3.0-android.apk \
+gh attestation verify worthly-v1.5.0-android.apk \
   --repo RajasJoshi/Worthly \
   --signer-workflow RajasJoshi/Worthly/.github/workflows/release.yml
 ```
@@ -181,6 +190,7 @@ Publishing a release, signing and app store notes are in
 | Totals, change split, breakdown | `lib/src/calc.dart` |
 | Growth by type over a range | `lib/src/growth.dart` |
 | Yearly reports | `lib/src/yearly.dart` |
+| Projection on the chart | `lib/src/projection.dart` |
 | Net worth goal and progress | `lib/src/goal.dart` |
 | Reminders to log | `lib/src/reminders.dart`, `android/.../Reminders.kt` |
 | Saving and growth from money added | `lib/src/savings.dart` |
@@ -193,6 +203,7 @@ Publishing a release, signing and app store notes are in
 | Spreadsheet import and export | `lib/src/import.dart`, `lib/src/export.dart`, `lib/src/xlsx.dart`, `lib/src/csv.dart` |
 | Saving on the device | `lib/src/storage.dart` |
 | App state | `lib/src/app_state.dart` |
+| Colour themes and wallpaper colours | `lib/src/ui/theme.dart`, `lib/src/wallpaper_colours.dart`, `android/.../ThemeColours.kt` |
 | Screens | `lib/src/ui/` |
 
 **Change split.** Between two entries, the balance part values both entries'
