@@ -8,10 +8,12 @@ library;
 import 'asset_class.dart';
 import 'goal.dart';
 import 'holding.dart';
+import 'price_link.dart';
 import 'reminders.dart';
 
 export 'asset_class.dart';
 export 'holding.dart';
+export 'price_link.dart';
 export 'goal.dart' show Goal;
 export 'reminders.dart' show ReminderEvery;
 
@@ -32,6 +34,7 @@ class Item {
     this.kind,
     bool owed = false,
     this.holding,
+    this.live,
   }) : _type = type ?? (owed ? AssetClass.otherDebt : AssetClass.otherAsset);
 
   /// An item entered as a quantity and a price, worth their product.
@@ -41,6 +44,7 @@ class Item {
     required Holding holding,
     AssetClass? type,
     AccountKind? kind,
+    PriceLink? live,
   }) : this(
          name: name,
          currency: currency,
@@ -48,6 +52,7 @@ class Item {
          type: type,
          kind: kind,
          holding: holding,
+         live: live,
        );
 
   Item.ofKind({
@@ -85,6 +90,11 @@ class Item {
   /// item entered by value. [value] is always the holding's value.
   final Holding? holding;
 
+  /// Where the price of one unit can be fetched from, for an item with a
+  /// [holding] whose price the user linked, such as gold of 22 carats or
+  /// a fund's scheme code. It carries to the next entry with the holding.
+  final PriceLink? live;
+
   /// How the amount was entered.
   AmountMode get mode => holding?.mode ?? AmountMode.value;
 
@@ -100,8 +110,8 @@ class Item {
   /// Matches the same item across entries.
   String get key => '${name.trim().toLowerCase()}|$currency';
 
-  /// Keeps the type and account type. A new [value] drops the holding,
-  /// since the two would no longer agree.
+  /// Keeps the type and account type. A new [value] drops the holding and
+  /// its live price, since the two would no longer agree.
   Item copyWith({String? name, String? currency, double? value}) => Item(
     name: name ?? this.name,
     currency: currency ?? this.currency,
@@ -109,6 +119,7 @@ class Item {
     type: type,
     kind: kind,
     holding: value == null ? holding : null,
+    live: value == null ? live : null,
   );
 
   /// `owed` is still written so that Worthly 1.0 reads the totals right.
@@ -123,6 +134,8 @@ class Item {
     'type': type.id,
     if (kind != null) 'kind': kind!.id,
     if (holding != null) 'holding': holding!.toJson(),
+    // Versions before 1.6 ignore this, and drop it if they save.
+    if (holding != null && live != null) 'live': live!.toJson(),
   };
 
   /// A missing type (files from 1.0), or one this version doesn't know, is
@@ -144,13 +157,16 @@ class Item {
     final keep =
         holding != null &&
         amountModes(finalType, kind: finalKind).contains(holding.mode);
+    final currency = j['currency'] as String;
+    final live = keep ? PriceLink.fromJson(j['live']) : null;
     return Item(
       name: j['name'] as String,
-      currency: j['currency'] as String,
+      currency: currency,
       value: keep ? holding.value : (j['value'] as num).toDouble(),
       type: finalType,
       kind: finalKind,
       holding: keep ? holding : null,
+      live: live != null && live.fits(holding!.unit, currency) ? live : null,
     );
   }
 
@@ -162,10 +178,12 @@ class Item {
       other.value == value &&
       other.type == type &&
       other.kind == kind &&
-      other.holding == holding;
+      other.holding == holding &&
+      other.live == live;
 
   @override
-  int get hashCode => Object.hash(name, currency, value, type, kind, holding);
+  int get hashCode =>
+      Object.hash(name, currency, value, type, kind, holding, live);
 }
 
 /// Exchange rates saved with an entry.
@@ -372,6 +390,8 @@ class Settings {
     this.autoBackup = false,
     this.backupFolder,
     this.backupStatus,
+    this.livePrices = true,
+    this.metalPremiums = const MetalPremiums(),
   });
 
   /// Null until the user finishes the welcome screen.
@@ -409,6 +429,15 @@ class Settings {
   /// How the last automatic backup went.
   final BackupStatus? backupStatus;
 
+  /// Fetch live prices for linked items when a new entry starts. Like the
+  /// update check, this is about what this device sends, and a restore
+  /// keeps it.
+  final bool livePrices;
+
+  /// The percentages the user set on top of the world price of gold and
+  /// silver, by currency.
+  final MetalPremiums metalPremiums;
+
   Settings copyWith({
     String? homeCurrency,
     bool? indianGrouping,
@@ -425,6 +454,8 @@ class Settings {
     bool? autoBackup,
     BackupFolder? backupFolder,
     BackupStatus? backupStatus,
+    bool? livePrices,
+    MetalPremiums? metalPremiums,
   }) => Settings(
     homeCurrency: homeCurrency ?? this.homeCurrency,
     indianGrouping: indianGrouping ?? this.indianGrouping,
@@ -441,6 +472,8 @@ class Settings {
     autoBackup: autoBackup ?? this.autoBackup,
     backupFolder: backupFolder ?? this.backupFolder,
     backupStatus: backupStatus ?? this.backupStatus,
+    livePrices: livePrices ?? this.livePrices,
+    metalPremiums: metalPremiums ?? this.metalPremiums,
   );
 
   Map<String, dynamic> toJson() => {
@@ -464,6 +497,9 @@ class Settings {
     if (autoBackup) 'autoBackup': autoBackup,
     if (backupFolder != null) 'backupFolder': backupFolder!.toJson(),
     if (backupStatus != null) 'backupStatus': backupStatus!.toJson(),
+    // Versions before 1.6 ignore these, and drop them if they save.
+    if (!livePrices) 'livePrices': false,
+    if (!metalPremiums.isEmpty) 'metalPremiums': metalPremiums.toJson(),
   };
 
   factory Settings.fromJson(Map<String, dynamic> j) => Settings(
@@ -492,6 +528,8 @@ class Settings {
     autoBackup: j['autoBackup'] as bool? ?? false,
     backupFolder: BackupFolder.fromJson(j['backupFolder']),
     backupStatus: BackupStatus.fromJson(j['backupStatus']),
+    livePrices: j['livePrices'] as bool? ?? true,
+    metalPremiums: MetalPremiums.fromJson(j['metalPremiums']),
   );
 }
 

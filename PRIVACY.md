@@ -1,6 +1,6 @@
 # Privacy policy
 
-_Last updated: 23 December 2026_
+_Last updated: 27 December 2026_
 
 Worthly is a free, open-source app. This policy covers the app on all
 platforms (Android, Windows, macOS and Linux).
@@ -24,9 +24,9 @@ data it replaces in the same folder; the five newest copies are kept.
 
 ## Network requests
 
-The app makes two kinds of request. Neither contains your amounts, item
-names or anything else you entered, and neither identifies you. Like any
-web server, the servers can see the IP address a request comes from.
+The app makes three kinds of request. None contains your amounts or item
+names, and none identifies you. Like any web server, the servers can see
+the IP address a request comes from.
 
 ### Exchange rates
 
@@ -36,6 +36,34 @@ your home currency's code (for example `2026-12-01` and `INR`). See
 Frankfurter's own site for how it handles requests.
 
 You can type rates yourself instead, and the app works without a network
+connection.
+
+### Live prices
+
+Only items you link to a live price are priced this way. A new entry
+fetches their prices, unless you turn that off in Settings > Live prices;
+**Update prices** fetches them when you tap it.
+
+- **Gold, silver and coins:** the app downloads one file for each
+  currency your linked items are in, for the entry's date, from the free
+  [exchange-api](https://github.com/fawazahmed0/exchange-api) project
+  (through the jsDelivr network, or the project's own mirror on
+  Cloudflare Pages if that fails). The request contains only the
+  currency and the date (for example `inr` and `2026-12-27`). The file
+  holds every metal and coin, so it doesn't say which you hold.
+- **Indian mutual funds:** the app downloads AMFI's daily list of every
+  scheme's NAV from [amfiindia.com](https://www.amfiindia.com). The
+  request is the same for everyone.
+- **Shares and ETFs:** only if you add an Alpha Vantage key in Settings.
+  For each linked share the app asks
+  [Alpha Vantage](https://www.alphavantage.co) for its price, sending the
+  share's symbol (for example `TSCO.LON`) and your key. So Alpha Vantage
+  can see which shares you look up, but never how many you hold. The key
+  stays in a file of its own in the app's folder on this device. It is
+  not put in the data file or in backups. Remove it in Settings to stop
+  these requests. See Alpha Vantage's own privacy policy.
+
+You can always type prices yourself, and the app works without a network
 connection.
 
 ### Checking for updates
@@ -89,8 +117,8 @@ there anyway.
 
 ## Permissions (Android)
 
-- **Internet:** to fetch exchange rates and, unless turned off, to check
-  GitHub for a new version.
+- **Internet:** to fetch exchange rates and live prices and, unless
+  turned off, to check GitHub for a new version.
 - **Install apps:** only in the copy from GitHub, so it can install its
   own updates. Android asks you to allow this the first time.
 - **Network state:** only in the copy from GitHub, so update downloads

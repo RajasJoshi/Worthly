@@ -6,6 +6,24 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Live prices. An item entered by weight or units can be linked to a
+  price with **Use a live price** under its price, and each new entry
+  then fills in the day's price; **Update prices** fetches them again,
+  and typing a price still works. Gold and silver come by purity (24, 22,
+  18, 14 and 9 carat, fine and sterling silver) in any unit, tolas
+  included, and sovereign gold bonds are priced per gram. Prices in
+  rupees add India's 15% import duty by default, which **Settings → Live
+  prices** can change for each currency and metal. Coins such as Bitcoin
+  and Ether come from the same source, Indian mutual funds from AMFI's
+  daily NAVs, and shares and ETFs from Alpha Vantage with your own free
+  key, kept on the device and out of backups. Gold, silver and coin
+  requests name only the currency and the date, the AMFI file is the
+  same for everyone, and share requests name the symbol; none sends an
+  amount. Funds and shares fill only for today's entries. Worthly 1.5
+  opens these files and keeps the typed prices.
+
 ## 1.5.0
 
 ### Added

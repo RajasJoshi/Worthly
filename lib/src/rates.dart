@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Exchange rates from Frankfurter (https://frankfurter.dev), which
-/// publishes the European Central Bank's reference rates. This is the
-/// app's only network use: it sends a date and a currency code.
+/// publishes the European Central Bank's reference rates. It sends a date
+/// and a currency code. Live prices for items, which are separate and
+/// optional, are in `live_prices.dart`.
 library;
 
 import 'dart:convert';

@@ -12,6 +12,7 @@ import '../reminders.dart';
 import 'backup_ui.dart';
 import 'flows.dart';
 import 'goal_ui.dart';
+import 'live_price_ui.dart';
 import 'theme.dart';
 import 'theme_settings.dart';
 import 'update_ui.dart';
@@ -89,6 +90,10 @@ class SettingsPage extends StatelessWidget {
               ],
             ),
           ),
+          if (state.livePricesAvailable) ...[
+            const SectionTitle('Live prices'),
+            const LivePriceSettings(),
+          ],
           const SectionTitle('Goal'),
           Card(
             child: ListTile(

@@ -10,6 +10,7 @@ import 'backup.dart';
 import 'calc.dart';
 import 'device.dart';
 import 'goal.dart';
+import 'live_prices.dart';
 import 'model.dart';
 import 'rates.dart';
 import 'reminders.dart';
@@ -27,6 +28,8 @@ class AppState extends ChangeNotifier {
     this.reminders,
     this.wallpaper,
     this.backups,
+    this.prices,
+    this.priceKeys,
     this.autoBackupDelay = const Duration(seconds: 3),
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
@@ -51,6 +54,17 @@ class AppState extends ChangeNotifier {
   /// Writes automatic backups. Null where no folder can be picked, and in
   /// most tests.
   final AutoBackups? backups;
+
+  /// Fetches live prices for linked items. Null in most tests, and then
+  /// prices are only typed.
+  final PriceSource? prices;
+
+  /// Keeps the Alpha Vantage key outside the data file.
+  final PriceKeyStore? priceKeys;
+
+  /// The user's Alpha Vantage key, for share prices. Null until they add
+  /// one.
+  String? alphaVantageKey;
 
   /// How long after a change the automatic backup waits, so a burst of
   /// changes makes one backup.
@@ -96,6 +110,7 @@ class AppState extends ChangeNotifier {
     locked = settings.lockApp && device.canLock;
     _syncPrivateScreen();
     wallpaperSeed = await wallpaper?.seed();
+    alphaVantageKey = await priceKeys?.load();
     loaded = true;
     notifyListeners();
     await _syncReminder();
@@ -264,6 +279,51 @@ class AppState extends ChangeNotifier {
   Future<Rates> fetchRates(DateTime date) =>
       rates.fetch(date, home, today: today);
 
+  bool get livePricesAvailable => prices != null;
+
+  /// Live prices for [requests], for an entry dated [date]. Each result
+  /// says the price or why there is none.
+  Future<List<PriceResult>> fetchPrices(
+    DateTime date,
+    List<PriceRequest> requests,
+  ) async {
+    final p = prices;
+    if (p == null || requests.isEmpty) {
+      return [
+        for (final _ in requests)
+          const PriceResult.failed('Live prices aren’t in this build.'),
+      ];
+    }
+    return priceAll(
+      p,
+      requests,
+      date: date,
+      today: today,
+      premiums: settings.metalPremiums,
+      alphaVantageKey: alphaVantageKey,
+    );
+  }
+
+  /// Saves the Alpha Vantage key, or removes it when empty.
+  Future<void> setAlphaVantageKey(String? key) async {
+    final k = key?.trim() ?? '';
+    await priceKeys?.save(k.isEmpty ? null : k);
+    alphaVantageKey = k.isEmpty ? null : k;
+    notifyListeners();
+  }
+
+  /// Sets the percentage added to the world price of [metal] in
+  /// [currency], or goes back to the usual one when null.
+  Future<void> setMetalPremium(
+    String currency,
+    String metal,
+    double? percent,
+  ) => updateSettings(
+    settings.copyWith(
+      metalPremiums: settings.metalPremiums.withValue(currency, metal, percent),
+    ),
+  );
+
   /// Entries left off the chart because a rate is missing.
   List<Entry> get entriesMissingRates => [
     for (final e in entries)
@@ -349,6 +409,7 @@ class AppState extends ChangeNotifier {
           'autoBackup': settings.autoBackup,
           'backupFolder': settings.backupFolder?.toJson(),
           'backupStatus': settings.backupStatus?.toJson(),
+          'livePrices': settings.livePrices,
         }),
       ),
       changed: false,
