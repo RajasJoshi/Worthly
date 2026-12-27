@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,10 +10,12 @@ import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../calc.dart';
 import '../currencies.dart';
+import '../live_prices.dart';
 import '../model.dart';
 import '../money.dart';
 import '../rates.dart';
 import '../savings.dart';
+import 'live_price_ui.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -28,6 +31,7 @@ class _Row {
     this.kind,
     this.mode = AmountMode.value,
     this.unit = QuantityUnit.gram,
+    this.live,
   }) : name = TextEditingController(text: name),
        value = TextEditingController(text: value),
        quantity = TextEditingController(text: quantity),
@@ -49,6 +53,7 @@ class _Row {
     kind: i.kind,
     mode: i.mode,
     unit: i.holding?.unit ?? QuantityUnit.gram,
+    live: i.live,
   );
 
   final key = UniqueKey();
@@ -78,6 +83,25 @@ class _Row {
   /// The unit of weight, for [AmountMode.weight]. A count always uses
   /// [QuantityUnit.unit].
   QuantityUnit unit;
+
+  /// Where the price is fetched from, if the user linked one. Kept while
+  /// the row is changed, and used only while it fits how the amount is
+  /// entered.
+  PriceLink? live;
+
+  /// What the last fetch of the live price said: the day and source, or
+  /// why it failed.
+  String? liveNote;
+  bool liveFailed = false;
+
+  /// [live] when it fits how the row is entered now.
+  PriceLink? get liveLink {
+    final l = live;
+    if (l == null || !byQuantity || !l.fits(quantityUnit, currency)) {
+      return null;
+    }
+    return l;
+  }
 
   bool get owed => type.owed;
   String get typeLabel => kind?.label ?? type.label;
@@ -132,6 +156,7 @@ class _Row {
       type: type,
       kind: kind,
       holding: holding,
+      live: holding == null ? null : liveLink,
     );
   }
 
@@ -355,6 +380,13 @@ class _EntryPageState extends State<EntryPage> {
   late String _opened;
   bool _ratesTyped = false;
 
+  /// True while live prices are being fetched.
+  bool _pricing = false;
+
+  /// What the last fetch of live prices came to, for the bar above the
+  /// items.
+  String? _priceSummary;
+
   bool get editing => widget.existing != null;
 
   /// Whether items show as a table, as on computers, or as rows with the
@@ -388,8 +420,72 @@ class _EntryPageState extends State<EntryPage> {
         rows.add(_Row(currency: state.home));
       }
       unawaited(_fetch());
+      if (_autoPrices) unawaited(_fetchPrices(auto: true));
     }
     _opened = _snapshot();
+  }
+
+  /// New entries fetch live prices for linked items when the setting is
+  /// on.
+  bool get _autoPrices =>
+      state.livePricesAvailable &&
+      state.settings.livePrices &&
+      _linked.isNotEmpty;
+
+  List<_Row> get _linked => [
+    for (final r in rows)
+      if (r.liveLink != null) r,
+  ];
+
+  /// Fills the price of each linked row, or of [only], with the day's live
+  /// price. A price that can't be fetched is left as it is, with the
+  /// reason under it. Prices fetched for a new entry, like its rates, don't
+  /// count as a change the user made.
+  Future<void> _fetchPrices({List<_Row>? only, bool auto = false}) async {
+    final targets = only ?? _linked;
+    if (targets.isEmpty || _pricing) return;
+    setState(() => _pricing = true);
+    final results = await state.fetchPrices(date, [
+      for (final r in targets)
+        PriceRequest(r.liveLink!, r.quantityUnit, r.currency),
+    ]);
+    if (!mounted) return;
+    final untouched = _snapshot() == _opened;
+    var found = 0;
+    setState(() {
+      _pricing = false;
+      for (var i = 0; i < targets.length; i++) {
+        final r = targets[i];
+        final res = results[i];
+        if (!rows.contains(r)) continue;
+        if (res.ok) {
+          found++;
+          r.price.text = formatPlain(res.price!);
+          r.liveFailed = false;
+          r.liveNote =
+              'Live price for ${formatDate(res.on ?? date)}, from ${res.source}';
+        } else {
+          r.liveFailed = true;
+          r.liveNote = res.problem;
+        }
+      }
+      final failed = targets.length - found;
+      _priceSummary = failed == 0
+          ? 'Live prices filled for $found ${found == 1 ? 'item' : 'items'}.'
+          : found == 0
+          ? 'Could not fetch live prices. The prices from before are kept.'
+          : 'Live prices filled for $found of ${targets.length} items. The rest keep the prices from before.';
+      if (auto && untouched) _opened = _snapshot();
+    });
+    announce(context, _priceSummary!);
+  }
+
+  /// Asks where [r]'s price comes from, and fetches it when linked.
+  Future<void> _chooseLive(_Row r) async {
+    if (await _pickLivePrice(context, state, r) && mounted) {
+      setState(() {});
+      if (r.liveLink != null) unawaited(_fetchPrices(only: [r]));
+    }
   }
 
   String _snapshot() => [
@@ -406,6 +502,7 @@ class _EntryPageState extends State<EntryPage> {
       r.currency,
       r.type.name,
       r.kind?.id ?? '',
+      jsonEncode(r.live?.toJson()),
     ],
   ].join('\u0000');
 
@@ -513,7 +610,10 @@ class _EntryPageState extends State<EntryPage> {
     );
     if (picked == null || dateOnly(picked) == date) return;
     setState(() => date = dateOnly(picked));
-    if (!editing) unawaited(_fetch());
+    if (!editing) {
+      unawaited(_fetch());
+      if (_autoPrices) unawaited(_fetchPrices(auto: true));
+    }
   }
 
   void _remove(_Row r) {
@@ -534,6 +634,7 @@ class _EntryPageState extends State<EntryPage> {
 
   Future<void> _addOrEditOnPhone([_Row? row]) async {
     final r = row ?? _Row(currency: state.home);
+    final linkedBefore = r.liveLink;
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -550,6 +651,9 @@ class _EntryPageState extends State<EntryPage> {
     if (saved == true && row == null) rows.add(r);
     if (saved == null && row == null) r.dispose();
     setState(() {});
+    if (saved == true && r.liveLink != null && r.liveLink != linkedBefore) {
+      unawaited(_fetchPrices(only: [r]));
+    }
   }
 
   Future<void> _editRates() async {
@@ -743,6 +847,10 @@ class _EntryPageState extends State<EntryPage> {
           ),
           const SizedBox(height: 12),
           _rateBar(miss),
+          if (state.livePricesAvailable && _linked.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _priceBar(),
+          ],
           if (editing)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -799,7 +907,7 @@ class _EntryPageState extends State<EntryPage> {
                 child: const Text('Cancel'),
               ),
               FilledButton(
-                onPressed: saving || status == _RateStatus.loading
+                onPressed: saving || status == _RateStatus.loading || _pricing
                     ? null
                     : _save,
                 child: Text(
@@ -891,6 +999,86 @@ class _EntryPageState extends State<EntryPage> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _priceBar() {
+    final c = context.colors;
+    final n = _linked.length;
+    final text = _pricing
+        ? 'Fetching live prices for ${formatDate(date)}…'
+        : _priceSummary ??
+              '$n ${n == 1 ? 'item has' : 'items have'} a live price. '
+                  '${editing ? 'Update to fetch the price for ${formatDate(date)}.' : 'Fetching them is off in Settings.'}';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+        child: Row(
+          children: [
+            if (_pricing) ...[
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Text(text, style: TextStyle(color: c.muted, fontSize: 13)),
+            ),
+            TextButton(
+              onPressed: _pricing ? null : _fetchPrices,
+              child: const Text('Update prices'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The button that links [r]'s price, and what the last fetch said.
+  Widget _liveLine(_Row r, {bool wrap = false}) {
+    if (!state.livePricesAvailable ||
+        liveKinds(r.type, r.kind, r.mode, r.currency).isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final c = context.colors;
+    final link = r.liveLink;
+    final button = TextButton.icon(
+      onPressed: () => _chooseLive(r),
+      style: TextButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+      ),
+      icon: const Icon(Icons.sell_outlined, size: 16),
+      label: Text(
+        link == null ? 'Use a live price' : link.label,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+    final note = r.liveNote == null || link == null
+        ? null
+        : Text(
+            r.liveNote!,
+            style: TextStyle(
+              color: r.liveFailed ? c.warning : c.muted,
+              fontSize: 12,
+            ),
+          );
+    if (wrap) {
+      return Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [button, ?note],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        button,
+        if (note != null)
+          Padding(padding: const EdgeInsets.only(left: 8), child: note),
+      ],
     );
   }
 
@@ -1102,6 +1290,7 @@ class _EntryPageState extends State<EntryPage> {
               SizedBox(width: 140 * grow, child: _unitField(r, dense: true)),
             Text('×', style: TextStyle(color: c.muted)),
             SizedBox(width: 170 * grow, child: _priceField(r)),
+            _liveLine(r, wrap: true),
           ],
         ],
       ),
@@ -1170,7 +1359,12 @@ class _EntryPageState extends State<EntryPage> {
     hidden: state.hidden,
     dense: dense,
     action: _actionAfter(r.priceFocus),
-    onChanged: () => setState(() {}),
+    // A typed price is the user's own, so the note about the fetched one
+    // goes.
+    onChanged: () => setState(() {
+      r.liveNote = null;
+      r.liveFailed = false;
+    }),
     onSubmitted: () => _next(r.priceFocus),
   );
 
@@ -1359,6 +1553,7 @@ class _EntryPageState extends State<EntryPage> {
                       ],
                     ),
             ),
+            _liveLine(r),
           ],
         ),
       );
@@ -1627,6 +1822,7 @@ class _ItemSheetState extends State<_ItemSheet> {
     kind: widget.row.kind,
     mode: widget.row.mode,
     unit: widget.row.unit,
+    live: widget.row.live,
   );
   String? error;
 
@@ -1676,7 +1872,8 @@ class _ItemSheetState extends State<_ItemSheet> {
       ..type = draft.type
       ..kind = draft.kind
       ..mode = draft.mode
-      ..unit = draft.unit;
+      ..unit = draft.unit
+      ..live = draft.live;
     Navigator.pop(context, true);
   }
 
@@ -1751,6 +1948,33 @@ class _ItemSheetState extends State<_ItemSheet> {
               _quantityInput(draft, hidden: hidden, onChanged: changed),
               const SizedBox(height: 12),
               _priceInput(draft, hidden: hidden, onChanged: changed),
+              if (AppScope.of(context).livePricesAvailable &&
+                  liveKinds(
+                    draft.type,
+                    draft.kind,
+                    draft.mode,
+                    draft.currency,
+                  ).isNotEmpty)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      if (await _pickLivePrice(
+                            context,
+                            AppScope.read(context),
+                            draft,
+                          ) &&
+                          mounted) {
+                        setState(() {});
+                      }
+                    },
+                    icon: const Icon(Icons.sell_outlined, size: 16),
+                    label: Text(
+                      draft.liveLink?.label ?? 'Use a live price',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
               if (draft.amount case final v?)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -1924,4 +2148,28 @@ class _RatesDialogState extends State<_RatesDialog> {
       ],
     );
   }
+}
+
+/// Asks where [r]'s price comes from and sets it. True when the user chose,
+/// even the same link again.
+Future<bool> _pickLivePrice(
+  BuildContext context,
+  AppState state,
+  _Row r,
+) async {
+  final choice = await showLivePriceDialog(
+    context,
+    itemName: r.name.text,
+    type: r.type,
+    kind: r.kind,
+    mode: r.mode,
+    currency: r.currency,
+    current: r.liveLink,
+    hasStockKey: state.alphaVantageKey != null,
+  );
+  if (choice == null) return false;
+  r.live = choice.link;
+  r.liveNote = null;
+  r.liveFailed = false;
+  return true;
 }
