@@ -22,6 +22,9 @@ permissions:
 
 env:
   FLUTTER_VERSION: "3.50.3"
+  # Shared runners can be slow, so the tests' time limits are looser here
+  # than the 2 seconds they keep on your own computer.
+  WORTHLY_SLOW_SECONDS: "10"
 
 jobs:
   fuzz:

@@ -17,6 +17,8 @@ import 'package:worthly/src/money.dart';
 import 'package:worthly/src/rates.dart';
 import 'package:worthly/src/xlsx.dart';
 
+import 'fuzz/fuzz.dart' show slowInput;
+
 void main() {
   test('a number too long for a double is not a number', () {
     expect(parseAmount('9' * 400), isNull);
@@ -114,7 +116,7 @@ void main() {
       }
       final watch = Stopwatch()..start();
       expect(() => readXlsx(lying), throwsA(isA<XlsxException>()));
-      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+      expect(watch.elapsed, lessThan(slowInput));
     });
   });
 

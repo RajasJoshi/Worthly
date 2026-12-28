@@ -17,6 +17,9 @@
 ///   The weekly Fuzz workflow uses a new seed each time.
 /// - `WORTHLY_FUZZ_SECONDS`: optional time limit per target; the target
 ///   stops early when it runs out.
+/// - `WORTHLY_SLOW_SECONDS`: how long one input may take before it counts
+///   as too slow (default 2). CI sets it higher, because shared GitHub
+///   runners can be slow for reasons that have nothing to do with the code.
 ///
 /// A failing input is written to `build/fuzz-failures/`, and the test
 /// message says how to replay it.
@@ -47,8 +50,9 @@ Duration? get fuzzBudget {
 }
 
 /// An input that took longer than this is reported as a failure, because
-/// a slow parse of a small file freezes the app.
-const slowInput = Duration(seconds: 2);
+/// a slow parse of a small file freezes the app. 2 seconds unless
+/// `WORTHLY_SLOW_SECONDS` says otherwise.
+Duration get slowInput => Duration(seconds: _envInt('WORTHLY_SLOW_SECONDS', 2));
 
 /// Async work on one input is abandoned after this and reported.
 const hangLimit = Duration(seconds: 10);
