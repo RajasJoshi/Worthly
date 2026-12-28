@@ -48,12 +48,17 @@ void main() {
       );
       if (release != null) {
         // Downloads and the page only ever point into the repository.
+        // GitHub treats the repository's name in any case as the same
+        // repository, and parseRelease accepts that, so compare ignoring case.
+        bool inside(Uri u, String prefix) =>
+            u.isScheme('https') &&
+            '$u'.toLowerCase().startsWith(prefix.toLowerCase());
         for (final a in release.assets) {
-          if (!a.url.toString().startsWith('$releasesUrl/download/')) {
+          if (!inside(a.url, '$releasesUrl/download/')) {
             throw StateError('Download outside the repository: ${a.url}');
           }
         }
-        if (!release.page.toString().startsWith(releasesUrl)) {
+        if (!inside(release.page, releasesUrl)) {
           throw StateError('Page outside the repository: ${release.page}');
         }
         readNotes(release.notes);
