@@ -40,13 +40,17 @@ final _fat = Uint8List.fromList([0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2]);
 final _dex = Uint8List.fromList([0x64, 0x65, 0x78, 0x0a, 0x30, 0x33, 0x35, 0]);
 final _png = Uint8List.fromList([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0]);
 
+// Archive entries get a fixed time, because ArchiveFile stamps each one with
+// the current second, and two builds a second apart would differ.
+const _fixedTime = 1767225600; // 2026-01-01 00:00 UTC, in seconds.
+
 Uint8List _zip(Map<String, Uint8List> files, {Map<String, String>? links}) {
   final archive = Archive();
   for (final MapEntry(:key, :value) in files.entries) {
-    archive.add(ArchiveFile.bytes(key, value));
+    archive.add(ArchiveFile.bytes(key, value)..lastModTime = _fixedTime);
   }
   for (final MapEntry(:key, :value) in (links ?? const {}).entries) {
-    archive.add(ArchiveFile.symlink(key, value));
+    archive.add(ArchiveFile.symlink(key, value)..lastModTime = _fixedTime);
   }
   return ZipEncoder().encodeBytes(archive);
 }
@@ -54,7 +58,7 @@ Uint8List _zip(Map<String, Uint8List> files, {Map<String, String>? links}) {
 Uint8List _tarGz(Map<String, Uint8List> files) {
   final archive = Archive();
   for (final MapEntry(:key, :value) in files.entries) {
-    archive.add(ArchiveFile.bytes(key, value));
+    archive.add(ArchiveFile.bytes(key, value)..lastModTime = _fixedTime);
   }
   return GZipEncoder().encodeBytes(TarEncoder().encodeBytes(archive));
 }
